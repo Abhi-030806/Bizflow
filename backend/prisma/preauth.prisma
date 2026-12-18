@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  EMPLOYEE
+}
+
+model User {
+  audits        AuditLog[]
+  id            String           @id @default(uuid()) @db.Uuid
+  email         String           @unique
+  name          String
+  passwordHash  String
+  platformAdmin Boolean          @default(false)
+  memberships   BusinessMember[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+model Business {
+  audits     AuditLog[]
+  id         String            @id @default(uuid()) @db.Uuid
+  name       String
+  address    String?
+  phone      String?
+  gstin      String?
+  members    BusinessMember[]
+  settings   BusinessSettings?
+  archivedAt DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+}
+
+model BusinessSettings {
+  businessId String   @id @db.Uuid
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  locale     String   @default("en-IN")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model BusinessMember {
+  businessId String   @db.Uuid
+  userId     String   @db.Uuid
+  role       Role
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([businessId, userId])
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  actorId    String    @db.Uuid
+  actor      User      @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  businessId String?   @db.Uuid
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  action     String
+  targetId   String?   @db.Uuid
+  createdAt  DateTime  @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([actorId, createdAt])
+}

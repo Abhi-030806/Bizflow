@@ -1,0 +1,5 @@
+# Phase 2 security
+Use bcrypt cost 12 with 12 or more characters and a 72-byte maximum. HS256 access JWTs expire after ten minutes and require an active database session. Refresh cookies rotate on use within an absolute seven-day session. Both cookies are HttpOnly and SameSite Strict. HTTPS enables Secure. Production requires an HTTPS app origin. Writes require a matching Origin. Rate limits are per process.
+Reset tokens expire after 15 minutes and invitation tokens after 24 hours. Store only SHA-256 digests of random opaque tokens. Successful password resets revoke all sessions. The client reads emailed tokens from URL fragments. SMTP must be configured for delivery.
+Active membership is checked per request. Employees can read the business profile. Managers can also read the roster. Only owners update profiles, invite, change or remove non-owners. Platform admin is a reserved account flag with no implicit tenant bypass.
+Keep credentials outside source control. Back up with pg_dump -Fc and test pg_restore --exit-on-error against a separate empty database. Verify row counts and constraints before relying on backups.

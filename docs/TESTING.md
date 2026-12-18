@@ -1,0 +1,5 @@
+# Verification
+In frontend run npm run lint, npm run typecheck, npm test and npm run build. Manually check drawer keyboard behavior, chart tooltips, filters, empty results and table scrolling at 375, 768 and 1440 pixels. Later add Playwright billing flows and Supertest authorization and concurrency checks.
+From backend run npm run generate, npm run lint, npm run typecheck, npm test and npm run build. Supertest requires localhost access. The current suite injects mock identity and Prisma methods.
+Backend npm run test:integration requires TEST_DATABASE_URL for an isolated migrated PostgreSQL database named bizflow_test on 127.0.0.1. It inserts test-only records, simulates identity, and verifies real membership queries and audit persistence. Do not point it at shared data.
+From backend run npm run test:isolated with PostgreSQL 17 tools on PATH. The runner starts a private cluster, deploys migrations, seeds a sample store, runs both integration suites and stops the cluster. Temporary data directories remain under the OS temp folder. Authentication tests capture messages in memory.
