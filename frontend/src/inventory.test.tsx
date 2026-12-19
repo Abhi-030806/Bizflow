@@ -88,7 +88,9 @@ it("shows read-only Stock Check for EMPLOYEE without edit controls", async () =>
   );
 
   renderInventory("EMPLOYEE");
-  expect(await screen.findByText("Stock Check")).toBeTruthy();
+  expect(
+    await screen.findByText(/View available stock, selling prices, and GST details\./),
+  ).toBeTruthy();
   expect(await screen.findByText("25.5 kg")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Add Stock/i })).toBeNull();
   expect(screen.queryByRole("button", { name: /Adjust/i })).toBeNull();

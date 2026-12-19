@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Printer, Search, X } from "lucide-react";
+import { Download, Plus, Printer, Search, X } from "lucide-react";
 import {
   collectBillPayment,
   errorMessage,
   getBill,
   getInvoiceSummaryByStaff,
   getInvoiceSummaryByTime,
+  getStaffHome,
   invoiceExportUrl,
   listBills,
   listMembers,
@@ -18,6 +20,7 @@ import {
 } from "./api";
 import { formatGstRate, formatInrString, formatPaise, formatQty, parsePaise } from "./gst";
 import { ReceiptModal } from "./Billing";
+import { QuickExpenseForm, RecentExpensesList } from "./InlineExpenses";
 
 const STATUS_BADGE: Record<BillPaymentStatus, { label: string; cls: string }> = {
   PAID: { label: "Paid", cls: "Paid" },
@@ -386,7 +389,6 @@ function InvoiceDetailDrawer({
 
 export default function Invoices({
   businessId,
-  businessName,
   role,
 }: {
   businessId: string;
@@ -395,6 +397,7 @@ export default function Invoices({
 }) {
   const isManager = role !== "EMPLOYEE";
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
 
   const [tab, setTab] = useState<ActiveTab>("ALL");
   const [preset, setPreset] = useState<PresetRange>("TODAY");
@@ -407,6 +410,11 @@ export default function Invoices({
   const [methodFilter, setMethodFilter] = useState<"" | PaymentMethod>("");
   const [staffFilter, setStaffFilter] = useState("");
   const [groupBy, setGroupBy] = useState<GroupBy>("day");
+  const [staffExpenseOpen, setStaffExpenseOpen] = useState(
+    () => searchParams.get("addExpense") === "1",
+  );
+  const [staffExpensesListOpen, setStaffExpensesListOpen] = useState(false);
+  const [staffToast, setStaffToast] = useState("");
 
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
   const [receiptBill, setReceiptBill] = useState<BillDetail | null>(null);
@@ -457,6 +465,12 @@ export default function Invoices({
     queryKey: ["members", businessId],
     queryFn: () => listMembers(businessId, 1, 100),
     enabled: isManager,
+  });
+
+  const staffHomeQuery = useQuery({
+    queryKey: ["staff-home", businessId],
+    queryFn: () => getStaffHome(businessId),
+    enabled: !isManager,
   });
 
   const byStaffQuery = useQuery({
@@ -524,13 +538,9 @@ export default function Invoices({
   return (
     <div className="stack">
       <div className="row flex-wrap">
-        <div>
-          <h2>{isManager ? "Invoices" : "My Bills Today"}</h2>
-          <small>
-            {businessName} ·{" "}
-            {isManager ? "Collection tracking (IST)" : "Today’s bills you created"}
-          </small>
-        </div>
+        <small>
+          {isManager ? "Collection tracking (IST)" : "Today’s bills you created"}
+        </small>
         {isManager && (
           <a className="btn btn-secondary btn-sm" href={exportHref} download>
             <Download size={14} aria-hidden /> Export CSV
@@ -612,30 +622,57 @@ export default function Invoices({
 
       {(!isManager || tab === "ALL") && (
         <section>
-          <div className="summary-strip mb-4" aria-live="polite">
-            <span>
-              Bills <strong>{summary.billCount}</strong>
-            </span>
-            <span>
-              Total Billed <strong>{formatInrString(summary.totalBilled)}</strong>
-            </span>
-            <span>
-              Collected{" "}
-              <strong className="text-ok">
-                {formatInrString(summary.totalCollected)}
-              </strong>
-            </span>
-            <span>
-              Still Due{" "}
-              <strong
-                className={
-                  (parsePaise(summary.totalDue) ?? 0n) > 0n ? "text-err" : ""
-                }
-              >
-                {formatInrString(summary.totalDue)}
-              </strong>
-            </span>
-          </div>
+          {isManager ? (
+            <div className="summary-strip mb-4" aria-live="polite">
+              <span>
+                Bills <strong>{summary.billCount}</strong>
+              </span>
+              <span>
+                Total Billed <strong>{formatInrString(summary.totalBilled)}</strong>
+              </span>
+              <span>
+                Collected{" "}
+                <strong className="text-ok">
+                  {formatInrString(summary.totalCollected)}
+                </strong>
+              </span>
+              <span>
+                Still Due{" "}
+                <strong
+                  className={
+                    (parsePaise(summary.totalDue) ?? 0n) > 0n ? "text-err" : ""
+                  }
+                >
+                  {formatInrString(summary.totalDue)}
+                </strong>
+              </span>
+            </div>
+          ) : (
+            <div className="home-grid-3 mb-4" aria-live="polite">
+              <div className="balance-card">
+                <small>My Total Billing Today</small>
+                <strong>
+                  {formatInrString(
+                    staffHomeQuery.data?.myBilledTodayTotal ?? summary.totalBilled,
+                  )}
+                </strong>
+              </div>
+              <div className="balance-card">
+                <small>Bills Made Today</small>
+                <strong>
+                  {staffHomeQuery.data?.myBillsTodayCount ?? summary.billCount}
+                </strong>
+              </div>
+              {(parsePaise(staffHomeQuery.data?.myExpensesTodayTotal ?? "0.00") ?? 0n) > 0n && (
+                <div className="balance-card">
+                  <small>My Expenses Today</small>
+                  <strong>
+                    {formatInrString(staffHomeQuery.data!.myExpensesTodayTotal)}
+                  </strong>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="inv-toolbar mb-3">
             <div className="search-bar">
@@ -643,7 +680,11 @@ export default function Invoices({
               <input
                 type="search"
                 aria-label="Search invoices"
-                placeholder="Bill #, customer, phone, staff…"
+                placeholder={
+                  isManager
+                    ? "Bill #, customer, phone, staff…"
+                    : "Bill #, customer, phone…"
+                }
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
@@ -702,7 +743,7 @@ export default function Invoices({
                 <thead>
                   <tr>
                     <th>Bill # &amp; Time</th>
-                    <th>Billed By</th>
+                    {isManager && <th>Billed By</th>}
                     <th>Billed To</th>
                     <th>Amount</th>
                     <th>Mode</th>
@@ -722,12 +763,14 @@ export default function Invoices({
                           {formatIstDateTime(b.createdAt)}
                         </div>
                       </td>
-                      <td>
-                        {b.billedBy.name}
-                        <div className="meta-line">
-                          {ROLE_LABEL[b.billedBy.role]}
-                        </div>
-                      </td>
+                      {isManager && (
+                        <td>
+                          {b.billedBy.name}
+                          <div className="meta-line">
+                            {ROLE_LABEL[b.billedBy.role]}
+                          </div>
+                        </td>
+                      )}
                       <td>{b.customer?.name ?? "Walk-in"}</td>
                       <td>
                         <strong>{formatInrString(b.grandTotal)}</strong>
@@ -927,6 +970,73 @@ export default function Invoices({
               </table>
             </div>
           )}
+        </section>
+      )}
+
+      {!isManager && (
+        <section className="collapse-card" aria-labelledby="staff-expenses-heading">
+          <div className="collapse-bar">
+            <h3 id="staff-expenses-heading" className="pos-title">
+              My Expenses Today
+            </h3>
+            {!staffExpenseOpen && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setStaffExpenseOpen(true)}
+              >
+                <Plus size={14} aria-hidden /> Add Small Expense
+              </button>
+            )}
+          </div>
+          {staffToast && (
+            <div className="toast-banner mt-3" role="status">
+              <span>{staffToast}</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setStaffToast("")}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          {staffExpenseOpen && (
+            <div className="mt-3">
+              <QuickExpenseForm
+                businessId={businessId}
+                role="EMPLOYEE"
+                heading="Add Small Expense"
+                submitLabel="Save Expense"
+                onSaved={(amt) => {
+                  setStaffExpenseOpen(false);
+                  setStaffToast(`₹${amt.replace(/\.00$/, "")} expense saved.`);
+                }}
+                onCancel={() => setStaffExpenseOpen(false)}
+              />
+            </div>
+          )}
+          <div className="mt-3">
+            <button
+              type="button"
+              className="summary-toggle-btn"
+              aria-expanded={staffExpensesListOpen}
+              onClick={() => setStaffExpensesListOpen(!staffExpensesListOpen)}
+            >
+              {staffExpensesListOpen
+                ? "Hide my logged expenses today"
+                : "Show my logged expenses today"}
+            </button>
+            {staffExpensesListOpen && (
+              <div className="mt-3">
+                <RecentExpensesList
+                  businessId={businessId}
+                  role="EMPLOYEE"
+                  title=""
+                />
+              </div>
+            )}
+          </div>
         </section>
       )}
 

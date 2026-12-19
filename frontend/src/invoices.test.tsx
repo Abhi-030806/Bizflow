@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import Invoices from "./Invoices";
 
 afterEach(() => {
@@ -21,7 +22,9 @@ function wrap(ui: React.ReactElement) {
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -64,12 +67,31 @@ it("shows My Bills Today only for EMPLOYEE and hides breakdowns/export", async (
           },
         });
       }
+      if (url.includes("/staff-home")) {
+        return jsonResponse({
+          success: true,
+          data: {
+            myBillsTodayCount: 1,
+            myBilledTodayTotal: "250.00",
+            myExpensesTodayTotal: "0.00",
+          },
+        });
+      }
+      if (url.includes("/expenses")) {
+        return jsonResponse({
+          success: true,
+          data: {
+            expenses: [],
+            summary: { totalAmount: "0.00", cashTotal: "0.00", digitalTotal: "0.00", count: 0 },
+          },
+        });
+      }
       throw new Error("Unexpected URL: " + url);
     }),
   );
 
   wrap(<Invoices businessId="s-1" businessName="Gupta Store" role="EMPLOYEE" />);
-  expect(await screen.findByText("My Bills Today")).toBeTruthy();
+  expect(await screen.findByText(/Today’s bills you created/)).toBeTruthy();
   expect(await screen.findByText("INV-0001")).toBeTruthy();
   expect(screen.queryByRole("tab", { name: "By Staff" })).toBeNull();
   expect(screen.queryByRole("tab", { name: "By Time" })).toBeNull();

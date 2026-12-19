@@ -725,14 +725,14 @@ export function attachDashboardRoutes(
     });
   });
 
-  // --- EMPLOYEE Staff Home (strictly own bills today + optional low-stock count) ---
+  // --- EMPLOYEE Staff Home (strictly own bills & expenses today; zero shop-wide totals) ---
   router.get("/:id/dashboard/staff-home", async (_req, res) => {
     const businessId = res.locals.member.businessId as string;
     const actorId = res.locals.userId as string;
     const start = istDayStart();
     const end = new Date(start.getTime() + DAY_MS);
 
-    const [agg, products] = await Promise.all([
+    const [billsAgg, expensesAgg] = await Promise.all([
       db.bill.aggregate({
         where: {
           businessId,
@@ -743,20 +743,238 @@ export function attachDashboardRoutes(
         _count: { id: true },
         _sum: { grandTotal: true },
       }),
-      db.storeProduct.findMany({
-        where: { businessId, isActive: true },
-        select: { currentQty: true, lowStockThreshold: true },
+      db.expense.aggregate({
+        where: {
+          businessId,
+          isVoided: false,
+          createdByUserId: actorId,
+          incurredAt: { gte: start, lt: end },
+        },
+        _sum: { amount: true },
       }),
     ]);
 
-    const lowStockCount = products.filter(
-      (p) => p.lowStockThreshold !== null && p.currentQty.lte(p.lowStockThreshold),
-    ).length;
+    send(res, {
+      myBillsTodayCount: billsAgg._count.id,
+      myBilledTodayTotal: (billsAgg._sum.grandTotal ?? ZERO).toFixed(2),
+      myExpensesTodayTotal: (expensesAgg._sum.amount ?? ZERO).toFixed(2),
+    });
+  });
+
+  // --- OWNER-only Store Ratios (reuses exact Home calculations) ---
+  router.get("/:id/accounting/ratios", owner, async (req, res) => {
+    const query = z
+      .strictObject({
+        from: z.string().trim().max(40).optional(),
+        to: z.string().trim().max(40).optional(),
+      })
+      .parse(req.query);
+    const businessId = res.locals.member.businessId as string;
+
+    const defaults = defaultCurrentMonthIstRange();
+    const from = query.from?.trim() || defaults.from;
+    const to = query.to?.trim() || defaults.to;
+    const startUtc = parseIstDateBound(from, false);
+    const isToDay = /^\d{4}-\d{2}-\d{2}$/.test(to);
+    const endUtc = parseIstDateBound(to, isToDay);
+    if (!startUtc || !endUtc) {
+      return fail(res, 400, "INVALID_INPUT", "Invalid date range.");
+    }
+    if (
+      endUtc.getTime() < startUtc.getTime() ||
+      (isToDay && endUtc.getTime() <= startUtc.getTime())
+    ) {
+      return fail(
+        res,
+        400,
+        "INVALID_INPUT",
+        "End date must be on or after start date.",
+      );
+    }
+
+    const fromKey = /^\d{4}-\d{2}-\d{2}$/.test(from)
+      ? from
+      : formatIstDateKey(startUtc);
+    const toKey = isToDay ? to : formatIstDateKey(endUtc);
+    const daysInPeriod = countInclusiveIstDays(fromKey, toKey);
+
+    const periodFilter: Prisma.DateTimeFilter = isToDay
+      ? { gte: startUtc, lt: endUtc }
+      : { gte: startUtc, lte: endUtc };
+    const closingFilter: Prisma.DateTimeFilter = isToDay
+      ? { lt: endUtc }
+      : { lte: endUtc };
+    const openingFilter: Prisma.DateTimeFilter = { lt: startUtc };
+
+    const [cfResult, pnl, closingBs, openingTotals, bills, creditPurchasesAgg] =
+      await Promise.all([
+        getCashFlowStatement(db, businessId, fromKey, toKey),
+        computeProfitAndLossData(db, businessId, periodFilter),
+        computeBalanceSheetData(db, businessId, closingFilter),
+        getAccountTotals(db, businessId, openingFilter),
+        db.bill.findMany({
+          where: { businessId, status: "COMPLETED", createdAt: periodFilter },
+          include: { payments: { select: { method: true, amount: true } } },
+        }),
+        db.purchasePayment.aggregate({
+          where: {
+            method: "CREDIT",
+            purchase: {
+              businessId,
+              status: "COMPLETED",
+              purchaseDate: periodFilter,
+            },
+          },
+          _sum: { amount: true },
+        }),
+      ]);
+
+    if (cfResult.error || !cfResult.data) {
+      return fail(res, 400, "INVALID_INPUT", cfResult.error ?? "Invalid range.");
+    }
+
+    let totalBilled = ZERO;
+    let udhaarIssued = ZERO;
+    for (const b of bills) {
+      totalBilled = totalBilled.plus(b.grandTotal);
+      for (const p of b.payments) {
+        if (p.method === "UDHAAR") udhaarIssued = udhaarIssued.plus(p.amount);
+      }
+    }
+    const creditPurchases = creditPurchasesAgg._sum.amount ?? ZERO;
+    const netSales = new Prisma.Decimal(pnl.netSales);
+    const cogs = new Prisma.Decimal(pnl.cogs);
+    const grossProfit = new Prisma.Decimal(pnl.grossProfit);
+    const operatingCost = new Prisma.Decimal(pnl.totalOperatingExpenses);
+    const netProfit = new Prisma.Decimal(pnl.netProfit);
+    const stockLossDec = new Prisma.Decimal(pnl.stockLoss);
+    const cashAndDigitalSales = new Prisma.Decimal(
+      cfResult.data.operating.cashAndDigitalSales,
+    );
+    const udhaarCollected = new Prisma.Decimal(
+      cfResult.data.operating.udhaarCollected,
+    );
+
+    const invAcc = openingTotals.accounts.find((a) => a.code === "1200");
+    const invTot = invAcc ? openingTotals.totals.get(invAcc.id) : undefined;
+    const openingInventory = invTot ? invTot.debit.minus(invTot.credit) : ZERO;
+    const closingInventory = getAccountBal(closingBs.assets, "1200");
+    const endingAR = getAccountBal(closingBs.assets, "1100");
+    const endingAP = getAccountBal(closingBs.liabilities, "2010");
+    const totalAssets = new Prisma.Decimal(closingBs.totalAssets);
+    const totalLiabilities = new Prisma.Decimal(closingBs.totalLiabilities);
+    const quickAssets = getAccountBal(closingBs.assets, "1010")
+      .plus(getAccountBal(closingBs.assets, "1020"))
+      .plus(endingAR);
+    const daysDec = new Prisma.Decimal(daysInPeriod);
+
+    let avgInventory = openingInventory.plus(closingInventory).div(2);
+    let dioUsesFallback = false;
+    if (openingInventory.isZero() && closingInventory.gt(ZERO)) {
+      avgInventory = closingInventory;
+      dioUsesFallback = true;
+    }
+
+    const grossMarginPct: RatioMetric = netSales.gt(ZERO)
+      ? { value: decOrNull(grossProfit.mul(HUNDRED).div(netSales), 2), unit: "pct" }
+      : { value: null, unit: "pct", statusNote: "NO_SALES" };
+    const netProfitMarginPct: RatioMetric = netSales.gt(ZERO)
+      ? { value: decOrNull(netProfit.mul(HUNDRED).div(netSales), 2), unit: "pct" }
+      : { value: null, unit: "pct", statusNote: "NO_SALES" };
+    const operatingCostRatioPct: RatioMetric = netSales.gt(ZERO)
+      ? { value: decOrNull(operatingCost.mul(HUNDRED).div(netSales), 2), unit: "pct" }
+      : { value: null, unit: "pct", statusNote: "NO_SALES" };
+    const dsoDays: RatioMetric = udhaarIssued.gt(ZERO)
+      ? { value: decOrNull(endingAR.div(udhaarIssued).mul(daysDec), 1), unit: "days" }
+      : { value: null, unit: "days", statusNote: "NO_CREDIT_SALES" };
+    const dioDays: RatioMetric = cogs.gt(ZERO)
+      ? {
+          value: decOrNull(avgInventory.div(cogs).mul(daysDec), 1),
+          unit: "days",
+          ...(dioUsesFallback ? { usesFallback: true } : {}),
+        }
+      : { value: null, unit: "days", statusNote: "NO_COGS" };
+    const currentRatio: RatioMetric = totalLiabilities.gt(ZERO)
+      ? { value: decOrNull(totalAssets.div(totalLiabilities), 2), unit: "ratio" }
+      : { value: null, unit: "ratio", statusNote: "NO_LIABILITIES" };
+    const quickRatio: RatioMetric = totalLiabilities.gt(ZERO)
+      ? { value: decOrNull(quickAssets.div(totalLiabilities), 2), unit: "ratio" }
+      : { value: null, unit: "ratio", statusNote: "NO_LIABILITIES" };
+    const cogsRatioPct: RatioMetric = netSales.gt(ZERO)
+      ? { value: decOrNull(cogs.mul(HUNDRED).div(netSales), 2), unit: "pct" }
+      : { value: null, unit: "pct", statusNote: "NO_SALES" };
+    const shrinkageRatioPct: RatioMetric = netSales.gt(ZERO)
+      ? { value: decOrNull(stockLossDec.mul(HUNDRED).div(netSales), 2), unit: "pct" }
+      : { value: null, unit: "pct", statusNote: "NO_SALES" };
+    const cashRealizationPct: RatioMetric = totalBilled.gt(ZERO)
+      ? {
+          value: decOrNull(
+            cashAndDigitalSales.plus(udhaarCollected).mul(HUNDRED).div(totalBilled),
+            2,
+          ),
+          unit: "pct",
+        }
+      : { value: null, unit: "pct", statusNote: "NO_SALES" };
+    const inventoryTurnoverAnnualized: RatioMetric =
+      daysInPeriod < 7
+        ? { value: null, unit: "ratio", statusNote: "INSUFFICIENT_HISTORY" }
+        : !cogs.gt(ZERO)
+          ? { value: null, unit: "ratio", statusNote: "NO_COGS" }
+          : !avgInventory.gt(ZERO)
+            ? { value: null, unit: "ratio", statusNote: "NO_INVENTORY" }
+            : {
+                value: decOrNull(cogs.mul(365).div(daysDec).div(avgInventory), 2),
+                unit: "ratio",
+                ...(dioUsesFallback ? { usesFallback: true } : {}),
+              };
+    const dpoDays: RatioMetric = creditPurchases.gt(ZERO)
+      ? { value: decOrNull(endingAP.div(creditPurchases).mul(daysDec), 1), unit: "days" }
+      : { value: null, unit: "days", statusNote: "NO_CREDIT_PURCHASES" };
+    const cashConversionCycleDays: RatioMetric =
+      dioDays.value !== null && dsoDays.value !== null && dpoDays.value !== null
+        ? {
+            value: decOrNull(
+              new Prisma.Decimal(dioDays.value)
+                .plus(dsoDays.value)
+                .minus(dpoDays.value),
+              1,
+            ),
+            unit: "days",
+          }
+        : { value: null, unit: "days", statusNote: "MISSING_COMPONENT" };
+    const breakEvenSales: RatioMetric = !netSales.gt(ZERO)
+      ? { value: null, unit: "currency", statusNote: "NO_SALES" }
+      : !grossProfit.gt(ZERO)
+        ? { value: null, unit: "currency", statusNote: "NO_GROSS_MARGIN" }
+        : { value: decOrNull(operatingCost.div(grossProfit.div(netSales)), 2), unit: "currency" };
+    const udhaarSharePct: RatioMetric = totalBilled.gt(ZERO)
+      ? { value: decOrNull(udhaarIssued.mul(HUNDRED).div(totalBilled), 2), unit: "pct" }
+      : { value: null, unit: "pct", statusNote: "NO_SALES" };
+    const avgBillValue: RatioMetric =
+      bills.length > 0
+        ? { value: decOrNull(totalBilled.div(bills.length), 2), unit: "currency" }
+        : { value: null, unit: "currency", statusNote: "NO_BILLS" };
 
     send(res, {
-      myBillsTodayCount: agg._count.id,
-      myBilledTodayTotal: (agg._sum.grandTotal ?? ZERO).toFixed(2),
-      lowStockCount,
+      range: { from: fromKey, to: toKey, daysInPeriod },
+      ratios: {
+        grossMarginPct,
+        netProfitMarginPct,
+        operatingCostRatioPct,
+        dsoDays,
+        dioDays,
+        currentRatio,
+        quickRatio,
+        cogsRatioPct,
+        shrinkageRatioPct,
+        cashRealizationPct,
+        inventoryTurnoverAnnualized,
+        dpoDays,
+        cashConversionCycleDays,
+        breakEvenSales,
+        udhaarSharePct,
+        avgBillValue,
+      },
     });
   });
 }

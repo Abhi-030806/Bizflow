@@ -29,11 +29,17 @@ import {
   formatGstRate,
   formatInrString,
   formatPaise,
+  formatPaiseCompact,
+  formatProductName,
   formatQty,
+  gstBadgeInfo,
+  isZeroGst,
   paiseToDecimalString,
   parsePaise,
   parseQtyMillis,
+  pluralize,
 } from "./gst";
+import type { Role } from "./api";
 
 const METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: "Cash",
@@ -586,26 +592,28 @@ function PaymentModal({
                 row.method === "DEBIT_CARD" ||
                 row.method === "CREDIT_CARD";
               return (
-                <div key={row.key} className="payment-row">
-                  <select
-                    aria-label="Payment method"
-                    value={row.method}
-                    onChange={(e) =>
-                      setRows(
-                        rows.map((r) =>
-                          r.key === row.key
-                            ? { ...r, method: e.target.value as PaymentMethod }
-                            : r,
-                        ),
-                      )
-                    }
-                  >
-                    {ALL_METHODS.map((m) => (
-                      <option key={m} value={m}>
-                        {METHOD_LABEL[m]}
-                      </option>
-                    ))}
-                  </select>
+                <div key={row.key} className="payment-row" style={rows.length === 1 ? { gridTemplateColumns: "minmax(90px, 1fr) auto" } : undefined}>
+                  {rows.length > 1 && (
+                    <select
+                      aria-label="Payment method"
+                      value={row.method}
+                      onChange={(e) =>
+                        setRows(
+                          rows.map((r) =>
+                            r.key === row.key
+                              ? { ...r, method: e.target.value as PaymentMethod }
+                              : r,
+                          ),
+                        )
+                      }
+                    >
+                      {ALL_METHODS.map((m) => (
+                        <option key={m} value={m}>
+                          {METHOD_LABEL[m]}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     type="text"
                     inputMode="decimal"
@@ -701,7 +709,7 @@ function PaymentModal({
               >
                 {remainingPaise === 0n ? (
                   <span className="inline-flex items-center gap-1">
-                    <CheckCircle2 size={13} aria-hidden /> Balanced ₹0.00
+                    <CheckCircle2 size={13} aria-hidden /> ₹0 left
                   </span>
                 ) : remainingPaise > 0n ? (
                   `Remaining ${formatPaise(remainingPaise)}`
@@ -771,13 +779,16 @@ function PaymentModal({
 
 export default function Billing({
   businessId,
-  businessName,
+  role,
 }: {
   businessId: string;
   businessName: string;
+  role?: Role;
 }) {
+  const isEmployee = role === "EMPLOYEE";
   const queryClient = useQueryClient();
   const searchRef = useRef<HTMLInputElement>(null);
+  const cartSectionRef = useRef<HTMLElement>(null);
   const [view, setView] = useState<"COUNTER" | "RECENT">("COUNTER");
   const [searchText, setSearchText] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -949,32 +960,31 @@ export default function Billing({
 
   return (
     <div className="stack">
-      <div className="row flex-wrap">
-        <div>
-          <h2>Billing</h2>
-          <small>{businessName}</small>
+      {!isEmployee && (
+        <div className="row flex-wrap">
+          <small>Counter sales &amp; receipts</small>
+          <div className="chip-group" role="tablist" aria-label="Billing view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "COUNTER"}
+              className={`chip ${view === "COUNTER" ? "chip-active" : ""}`}
+              onClick={() => setView("COUNTER")}
+            >
+              Counter
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "RECENT"}
+              className={`chip ${view === "RECENT" ? "chip-active" : ""}`}
+              onClick={() => setView("RECENT")}
+            >
+              <Receipt size={14} aria-hidden /> Recent Bills
+            </button>
+          </div>
         </div>
-        <div className="chip-group" role="tablist" aria-label="Billing view">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={view === "COUNTER"}
-            className={`chip ${view === "COUNTER" ? "chip-active" : ""}`}
-            onClick={() => setView("COUNTER")}
-          >
-            Counter
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={view === "RECENT"}
-            className={`chip ${view === "RECENT" ? "chip-active" : ""}`}
-            onClick={() => setView("RECENT")}
-          >
-            <Receipt size={14} aria-hidden /> Recent Bills
-          </button>
-        </div>
-      </div>
+      )}
 
       {notice && (
         <p className="alert alert-ok" role="status">
@@ -1014,6 +1024,10 @@ export default function Billing({
                 {productsQuery.data.map((product) => {
                   const avail = parseQtyMillis(product.currentQty) ?? 0n;
                   const out = avail <= 0n;
+                  const badge = gstBadgeInfo(
+                    product.gstRatePct,
+                    product.priceIsTaxInclusive,
+                  );
                   return (
                     <button
                       key={product.id}
@@ -1024,8 +1038,7 @@ export default function Billing({
                     >
                       <div className="pos-product-info">
                         <strong>
-                          {product.brand ? `${product.brand} ` : ""}
-                          {product.name}
+                          {formatProductName(product.brand, product.name)}
                         </strong>
                         <span className="meta-line">
                           {product.packLabel ?? product.baseUnit} ·{" "}
@@ -1036,10 +1049,8 @@ export default function Billing({
                       </div>
                       <div className="pos-product-price">
                         <strong>{formatInrString(product.sellingPrice)}</strong>
-                        <span
-                          className={`tax-badge ${product.priceIsTaxInclusive ? "tax-incl" : "tax-excl"}`}
-                        >
-                          {product.priceIsTaxInclusive ? "Incl. GST" : "+GST"}
+                        <span className={`tax-badge ${badge.cls}`}>
+                          {badge.text}
                         </span>
                       </div>
                     </button>
@@ -1049,7 +1060,11 @@ export default function Billing({
             )}
           </section>
 
-          <section className="pos-panel" aria-labelledby="pos-cart-heading">
+          <section
+            ref={cartSectionRef}
+            className="pos-panel"
+            aria-labelledby="pos-cart-heading"
+          >
             <div className="row mb-3">
               <h3 id="pos-cart-heading" className="pos-title">
                 Current Bill
@@ -1081,14 +1096,14 @@ export default function Billing({
                         <div className="row">
                           <div>
                             <strong>
-                              {line.product.brand ? `${line.product.brand} ` : ""}
-                              {line.product.name}
+                              {formatProductName(line.product.brand, line.product.name)}
                             </strong>
                             <div className="meta-line">
                               {line.product.packLabel ?? line.product.baseUnit} ·{" "}
-                              {formatInrString(line.product.sellingPrice)} · GST{" "}
-                              {formatGstRate(line.product.gstRatePct)}{" "}
-                              {line.product.priceIsTaxInclusive ? "Incl." : "+GST"}
+                              {formatInrString(line.product.sellingPrice)} ·{" "}
+                              {isZeroGst(line.product.gstRatePct)
+                                ? "No GST"
+                                : `GST ${formatGstRate(line.product.gstRatePct)} ${line.product.priceIsTaxInclusive ? "Incl." : "+GST"}`}
                             </div>
                           </div>
                           <button
@@ -1269,6 +1284,24 @@ export default function Billing({
               </>
             )}
           </section>
+          {cart.length > 0 && (
+            <button
+              type="button"
+              className="mobile-cart-bar"
+              onClick={() => {
+                cartSectionRef.current?.scrollIntoView?.({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              }}
+            >
+              <span>
+                {pluralize(cart.length, "item")} ·{" "}
+                {formatPaiseCompact(totals.grandTotalPaise)}
+              </span>
+              <span>Pay →</span>
+            </button>
+          )}
         </div>
       ) : (
         <section aria-labelledby="recent-bills-heading">

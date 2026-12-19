@@ -63,7 +63,7 @@ describe("Purchases & Books UI", () => {
 
     renderWithQuery(<Purchases businessId="b1" businessName="Test Shop" />);
     expect(
-      await screen.findByText(/Adding stock goes into Inventory \(Asset\)/i),
+      await screen.findByText(/Stock you buy shows up in Inventory/i),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Suppliers" }));
@@ -141,6 +141,35 @@ describe("Purchases & Books UI", () => {
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
+      if (url.includes("/accounting/ratios")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              range: { from: "2026-12-01", to: "2026-12-19", daysInPeriod: 19 },
+              ratios: {
+                grossMarginPct: { value: "50.00", unit: "pct" },
+                netProfitMarginPct: { value: "40.00", unit: "pct" },
+                operatingCostRatioPct: { value: "10.00", unit: "pct" },
+                dsoDays: { value: "0.7", unit: "days" },
+                dioDays: { value: "0.9", unit: "days", usesFallback: true },
+                currentRatio: { value: "18.27", unit: "ratio" },
+                quickRatio: { value: "15.32", unit: "ratio" },
+                cogsRatioPct: { value: "50.00", unit: "pct" },
+                shrinkageRatioPct: { value: "5.00", unit: "pct" },
+                cashRealizationPct: { value: "80.00", unit: "pct" },
+                inventoryTurnoverAnnualized: { value: null, unit: "ratio", statusNote: "INSUFFICIENT_HISTORY" },
+                dpoDays: { value: "0.6", unit: "days" },
+                cashConversionCycleDays: { value: "1.0", unit: "days" },
+                breakEvenSales: { value: "200.00", unit: "currency" },
+                udhaarSharePct: { value: "30.00", unit: "pct" },
+                avgBillValue: { value: "1000.00", unit: "currency" },
+              },
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
       if (url.includes("/accounting/trial-balance")) {
         return new Response(
           JSON.stringify({
@@ -181,6 +210,10 @@ describe("Purchases & Books UI", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Profit & Loss" }));
     expect(await screen.findByText("₹90.71")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Store Ratios" }));
+    expect(await screen.findByText("Break-Even Sales")).toBeTruthy();
+    expect(screen.getByText("Needs 7+ days")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Trial Balance" }));
     expect(await screen.findByText("Balanced")).toBeTruthy();

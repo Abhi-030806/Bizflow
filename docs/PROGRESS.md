@@ -1,98 +1,88 @@
-# 15 December 2026
-Phase 0 complete. Inspected empty project folders and references/dashboard-reference.webp.png. Preserved empty README.md and AGENTS.md directories with .original-folder suffixes. Created development instructions and project docs.
+# BizFlow Progress
 
-Phase 1 ready for review. Built dashboard, responsive navigation, placeholder routes, weekly summaries, sales report, category bubbles, sample health and inventory panels, transaction search, filtering, sorting and paging.
+This document tracks what BizFlow can do today, what is still left to do, and our step-by-step history — written in plain English.
 
-Windows Application Control blocked Vite 8's native Rolldown library. Vite 7.3.8 and Vitest 4.1.12 work with the installed Node 26.15.0. npm run lint, npm run typecheck, npm test (3 passed) and npm run build passed. Temporary Vite server returned HTTP 200 for /, /inventory, main.tsx, index.css and Report.tsx.
+---
 
-No browser visual review yet. Verify mobile navigation, chart hover and narrow table scrolling against the reference. All data is illustrative. No backend, authentication or persistent actions. Obtain Phase 1 approval before backend work.
+## Where We Are Today (19 December 2026)
 
-# 16 December 2026
-Phase 2 authorized and in progress. Added Express 5, TypeScript, Prisma 6, PostgreSQL Compose, initial migration, development fixture, business handlers, validation, rate limits and OpenAPI. Backend lint, typecheck, build and four mocked Supertest tests passed. Vite 7 pinned for Windows compatibility. Frontend unchanged.
-Pending security approval for authentication, role policy and reset delivery. Standalone business endpoints return 503 until authentication is wired. No live migration, seed or database test yet. Docker and psql unavailable on PATH. Remaining work includes audit events, sessions, invitations, permissions and live isolation tests.
+BizFlow is ready for a hands-on tryout in your web browser. All automatic checks passed on both the app and the behind-the-scenes server.
 
-# 18 December 2026
-PostgreSQL 17 accepts connections at localhost:5432. No existing databases were modified. Added GET /api/v1/ready, atomic business creation audit records, an AuditLog migration and a separate tenant integration suite. Both projects passed lint, type checking and builds. Five backend tests passed with mocked database calls and three frontend tests passed. Vitest worked with localhost access.
-The PostgreSQL suite passed static checks only. Pending explicit security and isolated database approval. Authentication remains disabled and migrations have not been applied.
+### What Each Person Sees
 
-## 18 December 2026 — Phase 2 backend implemented
-Supersedes earlier approval and testing notes. Approved auth and isolated testing. Implemented registration, login, refresh, logout, password recovery, invitation acceptance, roster and owner permissions, profile settings, audit records and OpenAPI. Added two browser link flows.
-All three migrations and the seed ran in an isolated PostgreSQL 17 cluster. Two integration tests, five backend tests and three frontend tests passed. Both lint, typecheck and build pipelines passed. The temporary servers were stopped and their data folders retained. Existing databases unchanged.
-Real SMTP delivery and browser link rendering remain unverified. Configure a persistent development database and private environment values before normal use. Dashboard remains sample-based. Review Phase 2 before inventory development.
+- **Shop Owner**
+  - Sees the full shop menu: **Home**, **Billing**, **Invoices**, **Inventory**, **Purchases**, **Customers**, **Books**, and **Team**.
+  - **Simple Home screen:** shows **Sales**, **Your Profit**, **Shop Expenses**, and **Cash Balance** in 4 clean cards, plus a pie-style chart (**Where Sales Went** / **Expense Split**) next to a short **Profit & Loss** summary.
+  - **Cash Flow** and **Recent Expenses** stay neatly tucked away until you click to open them, and you can add a quick expense right from the Home screen.
+  - **Needs Attention** flags low stock, overdue customer credit (Udhaar), supplier dues, and items without a cost price.
+  - **Books** holds your full accounts: Balance Sheet (auto-checked to balance), Profit & Loss, **Store Ratios** (16 shop health numbers), Trial Balance, and Journal.
 
-## 19 December 2026 — Username login and staff accounts (backend)
-Added `User.loginId` (optional unique username), made `User.email` nullable for staff created without email, and added `BusinessMember.createdById` (restrict FK) and `isActive` (`default true`) via migration `202612190001_staff_accounts`.
-Updated `POST /api/v1/auth/login` to accept `{ email, password }` or `{ identifier, password }` with active-membership gating (owners with zero businesses can still log in), handled nullable `email` safely in password reset and invitation acceptance, and updated `GET /api/v1/auth/me` to return `{ id, name, email, loginId, businesses }`.
-Added `isActive: true` checks to business listing and `/:id` tenant middleware, added `POST /api/v1/businesses/:id/staff` and `PATCH /api/v1/businesses/:id/staff/:userId` with Owner/Manager role enforcement, session revocation, and `AuditLog` entries, and updated `backend/src/openapi.json`.
-Verification: `backend` `npm run generate`, `npm run lint`, `npm run typecheck`, `npm test` (6 passed), and `npm run build` passed. `npm run test:isolated` failed to start PostgreSQL 16 as a non-root user because Debian's default `unix_socket_directories` points to `/var/run/postgresql`; running the same ephemeral PostgreSQL 16 cluster with `-k <tempdir>` applied all 4 migrations, ran `seed.ts`, and passed all 3 integration suites (`tenant`, `auth`, `staff`). `frontend/` was unchanged.
+- **Manager**
+  - Can run day-to-day operations: **Billing**, **Invoices**, **Inventory**, **Purchases & Suppliers**, **Customers**, and **Team**.
+  - Sees an **Operations Home** with today's sales, bill count, expected cash box balance, low stock, pending Udhaar, and recent expenses.
+  - **Cannot** see Profit, Loss, Store Ratios, Books, or Owner capital/drawings.
 
-## 19 December 2026 — Frontend auth and staff wiring
-Connected `frontend/` to the backend via a Vite 7 dev proxy (`/api` -> `http://127.0.0.1:4000`) and a cookie-authenticated API client (`frontend/src/api.ts`) using `credentials: "include"`.
-Added Login (email or username), Owner Register, and first-shop Create Shop screens (`frontend/src/AuthScreens.tsx`), updated `frontend/src/AccountLink.tsx` to use the proxy by default, added session checking (`GET /api/v1/auth/me` with one silent refresh attempt) and Logout in `frontend/src/App.tsx`, and built role-based views (`OWNER`, `MANAGER`, and `EMPLOYEE` Billing/Expenses/Customers placeholders).
-Added `frontend/src/TeamStaff.tsx` for Owners and Managers to view team members, add accounts with role restrictions, deactivate/reactivate accounts, and reset passwords via `PATCH /api/v1/businesses/:id/staff/:userId`. Kept dashboard charts and transactions on sample data and Vite pinned at `7.3.8`.
-Verification: `frontend` `npm run lint`, `npm run typecheck`, `npm test` (6 passed across `dashboard.test.tsx` and `auth.test.tsx`), and `npm run build` passed. Live browser walkthrough against the running backend and Postgres DB has not been performed yet.
+- **Staff**
+  - Lands straight on **Billing** with a tiny 3-item menu: **Billing**, **My Bills Today**, and **Stock Check**.
+  - Can make bills, search/add customers for Udhaar during billing, view and reprint only **their own bills from today**, and log small counter expenses (tea, delivery, supplies, maintenance, other).
+  - **Stock Check** is view-only (shows available quantity, selling price, and GST label — no purchase cost and no edit buttons).
+  - **Cannot** see the Home dashboard, profit, shop totals, other staff's bills/expenses, Purchases, Suppliers, or Books.
 
-## 19 December 2026 — Inventory & Stock Entry (two-tier catalog + GST)
-Added 4 Prisma models (`CatalogProduct`, `CatalogVariant`, `StoreProduct`, `StockMovement`) and supporting enums via migration `202612190002_inventory` (applied cleanly to the local `bizflow` DB). Enforced `@@unique([businessId, catalogVariantId])` for deduplicated restocks, `ON DELETE RESTRICT` on all foreign keys, and Prisma `Decimal` precision for quantities, money, and GST rates. Multi-batch FEFO tables are deferred; `trackExpiry` and nullable `StockMovement.expiryDate` are in place.
-Added idempotent universal catalog seed `backend/prisma/seedCatalog.ts` (`npm run seed:catalog`) with 106 Indian grocery/FMCG products (15 loose staple presets at `0%` GST, 91 packaged products across GST slabs `0/5/18/40`) and 225 pack-size variants using sample/placeholder EAN-13 barcodes (`890999...`). Running the seed twice kept counts identical.
-Added `backend/src/inventory.ts` (mounted via `app.ts` and `business.ts`) and updated `backend/src/openapi.json` with `GET /api/v1/catalog/search`, `GET /api/v1/businesses/:id/products` (strips purchase cost for `EMPLOYEE`), `POST /api/v1/businesses/:id/inventory/stock-in` (`CATALOG`, `LOOSE`, `NEW_PACKAGED` store-only), `PATCH /api/v1/businesses/:id/products/:productId` (rejects `currentQty`), `POST /api/v1/businesses/:id/products/:productId/adjust` (atomic increment with negative-stock guard), and `GET /api/v1/businesses/:id/products/:productId/movements`.
-Added `frontend/src/gst.ts` (exact integer `BigInt` paise GST Rule 35 calculator), `frontend/src/Inventory.tsx` (Owner/Manager table + unified 3-path Add Stock drawer + barcode Enter jump + Adjust/Edit/History modals; Employee read-only Stock Check), inventory API client helpers in `frontend/src/api.ts`, and wired `/inventory` in `frontend/src/App.tsx`. Vite remains pinned at `7.3.8` and dashboard charts stay on sample data.
-Verification: `backend` `npm run seed:catalog` (x2), `npm run lint`, `npm run typecheck`, `npm test` (6 passed), `npm run build`, and all 4 live PostgreSQL 16 integration suites (`tenant`, `auth`, `staff`, `inventory`) passed. `frontend` `npm run lint`, `npm run typecheck`, `npm test` (9 passed across `dashboard`, `auth`, `inventory`), and `npm run build` passed. Manual browser walkthrough and USB barcode scanner check are pending.
+### What Passed Automatic Testing
+- Behind-the-scenes server checks: **all passed** (code checks, 6 quick tests, and 9 full database tests covering logins, privacy between shops, billing, stock, expenses, invoices, accounting, ratios, and role locks).
+- Screen/website checks: **all passed** (code checks, 21 screen tests, and final build).
 
-## 19 December 2026 — Billing (POS), Split Payments, Udhaar & Printable Receipts
-Added `Business.nextBillNumber`, `Customer` (with partial unique index on `(businessId, phone) WHERE phone IS NOT NULL`), `CustomerLedgerEntry`, `Bill` (unique `(businessId, billNumber)` and `(businessId, clientRequestId)`), `BillItem`, `BillPayment`, and enums via migration `202612190003_billing` (applied cleanly to the local `bizflow` DB).
-Added `backend/src/billing.ts` (mounted via `business.ts`), extended `fail()` in `backend/src/http.ts` with optional `message`, and updated `backend/src/openapi.json` with `GET/POST /businesses/:id/customers`, `POST /businesses/:id/bills`, `GET /businesses/:id/bills`, and `GET /businesses/:id/bills/:billId`. Billing computes server-side `ROUND_HALF_UP` Decimal Rule 35 inclusive/exclusive GST with proportional discount allocation, enforces exact split-payment sum across `CASH`/`UPI`/`DEBIT_CARD`/`CREDIT_CARD`/`UDHAAR`, validates `cashTendered`/`changeReturned` and Udhaar customer selection, atomically prevents overselling (`409 INSUFFICIENT_STOCK`), handles `clientRequestId` idempotency, logs `SALE` stock movements + `CustomerLedgerEntry` + `AuditLog`, and strips `unitCostSnapshot` for `EMPLOYEE`.
-Added exact `computeBillTotals` (`BigInt` paise/millis) in `frontend/src/gst.ts`, billing/customer API helpers in `frontend/src/api.ts`, minimal BizFlow-styled `frontend/src/Billing.tsx` (counter products + live cart with inline qty/quick-weight editing + collapsible customer/discount/note + split-payment modal + thermal-style `@media print` receipt modal + recent bills tab), and wired `/sales` (`OWNER`/`MANAGER`) and `/` (`EMPLOYEE`) in `frontend/src/App.tsx`. Vite remains pinned at `7.3.8` and dashboard charts stay on sample data.
-Verification: `backend` `npm run migrate`, `npm run generate`, `npm run lint`, `npm run typecheck`, `npm test` (6 passed), `npm run build`, and all 5 live PostgreSQL 16 integration suites (`tenant`, `auth`, `staff`, `inventory`, `billing`) passed. `frontend` `npm run lint`, `npm run typecheck`, `npm test` (11 passed across `dashboard`, `auth`, `inventory`, `billing`), and `npm run build` passed. Manual browser/print-preview check and physical barcode scanner check are pending.
+### What Is Still Pending
+- **Try it yourself in the browser** as Owner, Manager, and Staff (including printing a receipt and trying a barcode scanner).
+- **Purchase bill returns/cancellations** and **batch-by-batch expiry tracking** (planned for later).
+- **Real email sending** for password-reset links (needed before going live online).
+- **Old unused sample dashboard files** are still sitting safely in the project folder until you say whether to remove them.
 
-## 19 December 2026 — Customers & Udhaar and Daily Expenses
-Added `ExpenseCategory` enum, `Expense` model (with soft-void fields and unique `(businessId, clientRequestId)`), and `CustomerLedgerEntry.clientRequestId` (unique per business) via migration `202612190004_customers_expenses` (applied cleanly to the local `bizflow` DB).
-Extended `backend/src/billing.ts` with `GET /businesses/:id/customers` (`hasBalance`, `sort`, `{ customers, summary }`), `GET /businesses/:id/customers/:customerId` (profile + ledger with linked `billNumber`), `POST /businesses/:id/customers/:customerId/payments` (idempotent on `clientRequestId`, atomic `currentBalance >= amount` check, `409 OVERPAYMENT`), and `PATCH /businesses/:id/customers/:customerId` (`OWNER`/`MANAGER` only, blocks deactivation while balance > 0).
-Added `backend/src/expenses.ts` (mounted via `business.ts`) with `GET /businesses/:id/expenses` (`EMPLOYEE` locked to today in `Asia/Kolkata`, summary excludes voided rows and separates cash vs digital), `POST /businesses/:id/expenses` (idempotent on `clientRequestId`), and `POST /businesses/:id/expenses/:expenseId/void` (`OWNER`/`MANAGER` soft-void only). Updated `backend/src/openapi.json`.
-Built minimal BizFlow-styled `frontend/src/Customers.tsx` (compact pending summary, `All`/`Owes Balance` pill, row click side drawer with `Full` payment fill, WhatsApp reminder link for valid 10-digit Indian mobile numbers, ledger timeline, Owner/Manager edit & deactivate) and `frontend/src/Expenses.tsx` (minimal summary strip, Quick Add Expense card, Today/7 Days/Custom filter & soft Void for Owner/Manager; Today-only for Staff). Wired `/customers` and `/expenses` for all roles in `frontend/src/App.tsx` and updated `CustomerPicker` in `frontend/src/Billing.tsx`. Vite remains pinned at `7.3.8` and dashboard charts stay on sample data.
-Verification: `backend` `npm run migrate`, `npm run generate`, `npm run lint`, `npm run typecheck`, `npm test` (6 passed), `npm run build`, and all 6 live PostgreSQL 16 integration suites (`tenant`, `auth`, `staff`, `inventory`, `billing`, `customers_expenses`) passed. `frontend` `npm run lint`, `npm run typecheck`, `npm test` (13 passed across `dashboard`, `auth`, `inventory`, `billing`, `customers_expenses`), and `npm run build` passed. Manual browser walkthrough is pending.
+---
 
-## 19 December 2026 — Starter Universal Catalog (77 packaged / 226 variants + 16 loose)
-Moved catalog data to `backend/prisma/data/universalCatalog.ts` and updated `backend/prisma/seedCatalog.ts` to use GS1 `200` internal/test EAN-13 barcodes (`seq = 1..226`, packaged variants only; loose presets have zero variants/barcodes) with strictly idempotent upserts. Confirmed `baseUnitForCatalogVariant` maps packaged variants to `pcs` and loose presets to `kg`/`L`.
-Updated `GET /api/v1/catalog/search` in `backend/src/inventory.ts` to perform multi-token `AND` matching across `brand`, `name`, `category`, and `variants.packLabel` (so `q=tata 1` matches `Tata Salt` `1 kg`). Updated loose preset chip handling in `frontend/src/Inventory.tsx` to use `defaultGstRatePct` and infer `L` for `Loose Cooking Oil` when `variants` is empty.
-Verification: Cleared unreferenced prior draft `SEED` rows (after verifying 0 `StoreProduct` rows linked) and ran `npm run seed:catalog` twice — exact counts both runs: `93` `CatalogProduct` rows (`77` packaged + `16` loose) and `226` `CatalogVariant` rows. `backend` `lint`, `typecheck`, `test` (6/6), `build`, live `inventory.integration.ts` (`q=parle`, `q=tata 1`, `barcode=2000000000015`, 16 loose presets), and `frontend` `lint`, `typecheck`, `test` (13/13) all passed.
+## Timeline of What We Built
 
-## 19 December 2026 — Customers & Udhaar and Daily Expenses
-Added `ExpenseCategory` enum, `Expense` model (with soft-void fields and unique `(businessId, clientRequestId)`), and `CustomerLedgerEntry.clientRequestId` (unique per business) via migration `202612190004_customers_expenses` (applied cleanly to the local `bizflow` DB).
-Extended `backend/src/billing.ts` with `GET /businesses/:id/customers` (`hasBalance`, `sort`, `{ customers, summary }`), `GET /businesses/:id/customers/:customerId` (profile + ledger with linked `billNumber`), `POST /businesses/:id/customers/:customerId/payments` (idempotent on `clientRequestId`, atomic `currentBalance >= amount` check, `409 OVERPAYMENT`), and `PATCH /businesses/:id/customers/:customerId` (`OWNER`/`MANAGER` only, blocks deactivation while balance > 0).
-Added `backend/src/expenses.ts` (mounted via `business.ts`) with `GET /businesses/:id/expenses` (`EMPLOYEE` locked to today in `Asia/Kolkata`, summary excludes voided rows and separates cash vs digital), `POST /businesses/:id/expenses` (idempotent on `clientRequestId`), and `POST /businesses/:id/expenses/:expenseId/void` (`OWNER`/`MANAGER` soft-void only). Updated `backend/src/openapi.json`.
-Built minimal BizFlow-styled `frontend/src/Customers.tsx` (compact pending summary, `All`/`Owes Balance` pill, row click side drawer with `Full` payment fill, WhatsApp reminder link for valid 10-digit Indian mobile numbers, ledger timeline, Owner/Manager edit & deactivate) and `frontend/src/Expenses.tsx` (minimal summary strip, Quick Add Expense card, Today/7 Days/Custom filter & soft Void for Owner/Manager; Today-only for Staff). Wired `/customers` and `/expenses` for all roles in `frontend/src/App.tsx` and updated `CustomerPicker` in `frontend/src/Billing.tsx`. Vite remains pinned at `7.3.8` and dashboard charts stay on sample data.
-Verification: `backend` `npm run migrate`, `npm run generate`, `npm run lint`, `npm run typecheck`, `npm test` (6 passed), `npm run build`, and all 6 live PostgreSQL 16 integration suites (`tenant`, `auth`, `staff`, `inventory`, `billing`, `customers_expenses`) passed. `frontend` `npm run lint`, `npm run typecheck`, `npm test` (13 passed across `dashboard`, `auth`, `inventory`, `billing`, `customers_expenses`), and `npm run build` passed. Manual browser walkthrough is pending.
+### 15 December 2026 — First Screen Layout
+- Set up the project folder and built the first clickable dashboard screen using sample numbers so we could review the look and feel.
 
-## 19 December 2026 — Starter Universal Catalog (77 packaged / 226 variants + 16 loose)
-Moved catalog data to `backend/prisma/data/universalCatalog.ts` and updated `backend/prisma/seedCatalog.ts` to use GS1 `200` internal/test EAN-13 barcodes (`seq = 1..226`, packaged variants only; loose presets have zero variants/barcodes) with strictly idempotent upserts. Confirmed `baseUnitForCatalogVariant` maps packaged variants to `pcs` and loose presets to `kg`/`L`.
-Updated `GET /api/v1/catalog/search` in `backend/src/inventory.ts` to perform multi-token `AND` matching across `brand`, `name`, `category`, and `variants.packLabel` (so `q=tata 1` matches `Tata Salt` `1 kg`). Updated loose preset chip handling in `frontend/src/Inventory.tsx` to use `defaultGstRatePct` and infer `L` for `Loose Cooking Oil` when `variants` is empty.
-Verification: Cleared unreferenced prior draft `SEED` rows (after verifying 0 `StoreProduct` rows linked) and ran `npm run seed:catalog` twice — exact counts both runs: `93` `CatalogProduct` rows (`77` packaged + `16` loose) and `226` `CatalogVariant` rows. `backend` `lint`, `typecheck`, `test` (6/6), `build`, live `inventory.integration.ts` (`q=parle`, `q=tata 1`, `barcode=2000000000015`, 16 loose presets), and `frontend` `lint`, `typecheck`, `test` (13/13) all passed.
+### 16–18 December 2026 — Server, Database & Logins
+- Built the behind-the-scenes server and database so every shop's data stays private and separate from every other shop.
+- Added safe sign-up, login, logout, password recovery, shop invitations, and activity history.
 
-## 19 December 2026 — Invoices / Bills Register, FIFO Settlements & CSV Export
-Added `BillPaymentStatus` (`PAID`/`PARTIAL`/`DUE`), `Bill.amountPaid`, `Bill.amountDue`, `Bill.paymentStatus`, composite indexes, and append-only `BillSettlement` via migration `202612190005_invoices_register` (including backfill of existing `Bill` rows from `BillPayment`, applied cleanly to the local `bizflow` DB).
-Extracted shared `recordCustomerPaymentAndSettleBills(...)` in `backend/src/billing.ts` supporting FIFO auto-settlement and targeted-first settlement across both `POST /businesses/:id/customers/:customerId/payments` and new `POST /businesses/:id/bills/:billId/collect`. Extended `GET /businesses/:id/bills` (`{ bills, pagination, summary }`, IST scoping, `EMPLOYEE` restricted to own bills today without cost/margin) and `GET /businesses/:id/bills/:billId` (settlement timeline + `billedBy` + margin for Owner/Manager only).
-Added `backend/src/invoices.ts` (mounted via `business.ts`) with IST helpers (`Asia/Kolkata`), `GET /businesses/:id/invoices/summary/by-staff`, `GET /businesses/:id/invoices/summary/by-time` (`day`/`week`/`month`/`slot`), and `GET /businesses/:id/invoices/export` (formula-safe RFC 4180 CSV capped at 10,000 rows). Updated `backend/src/openapi.json`.
-Built minimal `frontend/src/Invoices.tsx` (compact date strip, Export CSV for Owner/Manager, `All Invoices` / `By Staff` / `By Time` tabs, pure-CSS horizontal bars, drill-down clicks, calm invoice detail drawer with settlement timeline, Print Receipt reusing `ReceiptModal`, and inline Collect Due form; Staff sees `My Bills Today` only). Wired `/invoices` in `frontend/src/App.tsx` and updated `Billing.tsx` for the new `{ bills, pagination, summary }` response. Vite stays pinned at `7.3.8` and dashboard charts stay on sample data.
-Verification: `backend` `lint`, `typecheck`, `test` (6/6), `build`, and all 7 live PostgreSQL 16 integration suites (`tenant`, `auth`, `staff`, `inventory`, `billing`, `customers_expenses`, `invoices` — re-run cleanly after moving the IST midnight boundary fixture off today's date) passed. `frontend` `lint`, `typecheck`, `test` (15/15), and `build` passed. Manual browser/CSV-download check is pending.
+### 19 December 2026 — Username Login & Team Accounts
+- Added simple username + password login for staff who don't have an email address.
+- Owners can add Managers and Staff; Managers can add Staff only.
+- Turning off a staff account or resetting their password signs them out right away.
 
-## Suppliers, Purchases & Double-Entry Accounting (2026-12-19)
-Added Suppliers & Purchases plus the Double-Entry Accounting Engine ("Balance Sheet Maintainer Brain"):
-- Schema & Migration (`202612190006_suppliers_accounting`): Added `isGstRegistered` and `nextPurchaseNumber` on `Business`, `avgUnitCost` (`Decimal(14,4)`) on `StoreProduct`, optional `purchaseId` on `StockMovement`, plus `Supplier`, `Purchase`, `PurchaseItem`, `PurchasePayment`, `SupplierLedgerEntry`, `PurchaseSettlement`, `LedgerAccount`, `JournalEntry`, and `JournalLine` (with partial unique index on `(businessId, phone)` for `Supplier`).
-- Core Accounting Engine (`backend/src/accounting.ts`): Idempotent seeding of 20 system accounts (`1010`–`5190`), `postJournalEntry` invariant rejecting negative/dual-sided/zero/unbalanced entries, `reverseJournalEntry` append-only reversals, `computeWeightedAvgCost` (4dp `ROUND_HALF_UP`), `STAFF_ADVANCE` mapped to Asset `1400`, and `OWNER`-only routes for settings, manual entries (`OWNER_CAPITAL`, `OWNER_DRAWING`, `TRANSFER`, `TAX_PAYMENT`, `OPENING_BALANCE`), Profit & Loss, Balance Sheet (with Book vs Sub-ledger checks for Stock, AR, AP), Trial Balance, and Journal.
-- Suppliers & Purchases (`backend/src/purchases.ts`, `OWNER`/`MANAGER` only): Supplier CRUD (blocks deactivation with payable > 0), idempotent supplier payments with FIFO/targeted `PurchaseSettlement`, and `POST /purchases` with server GST splits, proportional freight allocation, `landedUnitCost` (ex-GST if GST-registered, incl-GST otherwise), `avgUnitCost` updates, and balanced `PURCHASE` journal posting to `1200 Inventory Stock` (never Expense/COGS).
-- Automatic Hooks: Hooked `SALE` + `COGS` (using `avgUnitCost ?? lastPurchasePrice`) and `CUSTOMER_PAYMENT` in `billing.ts`, `EXPENSE` + `EXPENSE_VOID` reversal in `expenses.ts`, and `fundingSource` (`OPENING_STOCK` default, `CASH`, `BANK`) + `STOCK_ADJUSTMENT` in `inventory.ts`. Added idempotent `backend/prisma/backfillAccounting.ts` (`npm run backfill:accounting`) and updated `backend/src/openapi.json`.
-- Frontend UI: Added `frontend/src/Purchases.tsx` (`Purchase Bills` and `Suppliers` tabs, `+ Record Purchase` modal with Inventory-vs-COGS helper note, supplier drawer) and `frontend/src/Books.tsx` (`OWNER` only: `Balance Sheet` with balanced pill and collapsible reconciliation checks, `Profit & Loss`, `Trial Balance`, `Journal`, GST toggle, `+ Record Entry` drawer). Wired in `frontend/src/App.tsx`; dashboard charts remain on sample data.
+### 19 December 2026 — Inventory & Stock Entry
+- Built a two-layer item list: a shared starter catalog of Indian grocery items plus each shop's own stock.
+- Added a starter catalog of **93 products** (77 packaged items with 226 pack sizes + 16 loose items like rice, dal, and sugar) with test barcodes ready for scanning.
+- Supports packaged items, loose weight items (like 25.5 kg), and shop-only items, plus live GST price previews (both tax-included MRP and tax-extra pricing).
 
-Verification: `backfill:accounting` ran twice with `0.00` diff on both active shops. `backend` `lint`, `typecheck`, `test` (6/6), `build`, and all 8 live PostgreSQL 16 integration suites (`tenant`, `auth`, `staff`, `inventory`, `billing`, `customers_expenses`, `invoices`, `accounting`) passed. `frontend` `lint`, `typecheck`, `test` (18/18), and `build` passed (`vite v7.3.8` pinned). Remaining limits: purchase bill voiding/returns and full multi-batch FEFO expiry tracking are deferred to a future milestone; manual browser walkthrough is pending.
+### 19 December 2026 — Billing, Split Payments & Receipts
+- Built the counter billing screen with live cart quantities and barcode search.
+- Supports **5 payment methods**: Cash, UPI, Debit Card, Credit Card, and Udhaar (customer credit) — including splitting one bill across multiple methods.
+- Automatically lowers stock, prevents selling more than what's on the shelf, handles cash change, stops accidental double-bills, and prints neat thermal-style receipts.
 
-## Live Role-Aware Home Dashboard & Direct-Method Cash Flow (2026-12-19)
-Replaced BizFlow's placeholder Home dashboard charts with a live, role-aware Home Dashboard powered by the double-entry ledger engine:
-- Direct-Method Cash Flow (`backend/src/accounting.ts`): Added `getCashFlowStatement(db, businessId, from, to)` and `GET /api/v1/businesses/:id/accounting/cash-flow` (`OWNER` only) deriving exact IST Decimal flows from `JournalLine` touching `1010` (Cash in Hand) and `1020` (Bank / Digital), resolving `REVERSAL`/`EXPENSE_VOID` back to original `sourceType` (including `1400` staff advances), netting internal `TRANSFER` entries to `0.00` on combined totals while tracking `drawerNetTransfer`, isolating `OPENING_BALANCE` adjustments, and returning `isReconciled` and `drawerReconciled`. Extracted shared `computeProfitAndLossData` and `computeBalanceSheetData` helpers.
-- Home Dashboard APIs (`backend/src/dashboard.ts` + `backend/src/openapi.json`):
-  - `GET /api/v1/businesses/:id/dashboard/home` (`OWNER` only): Pulse KPIs, P&L, Cash Flow, Operating Cost breakdown (`51xx` + `5020`), IST day/week trend series, 16 Store Ratios with zero-denominator and short-history `null` guards (never `NaN`/`Infinity`), Balance Sheet health flag, and Needs Attention alerts (including 30+ day overdue Udhaar, 60+ day dead stock, low stock, unpriced items).
-  - `GET /api/v1/businesses/:id/dashboard/operations` (`OWNER`/`MANAGER` only): operational-only snapshot (no COGS, profit, margins, ratios, or equity).
-  - `GET /api/v1/businesses/:id/dashboard/staff-home` (`EMPLOYEE`): own bills today + read-only low-stock count.
-- Frontend UI (`frontend/src/Home.tsx`, `frontend/src/HomeTrendChart.tsx`, `frontend/src/App.tsx`): Built minimal `OwnerHome` (date pills, Balance Sheet health pill, 3-step new-shop checklist, 4 Pulse cards, P&L vs Cash Flow cards, lazy-loaded Recharts trend chart reusing installed `recharts`, Operating Cost horizontal bars, 6 primary ratios + toggle for all 16, Needs Attention links), `ManagerHome`, and `StaffHome` (`My Bills Today` + quick actions to `/billing`, `/customers`, `/expenses`, `/inventory`). Exact BigInt paise math used for combined sums in `Home.tsx`.
+### 19 December 2026 — Customers (Udhaar) & Daily Expenses
+- Tracks who owes the shop money, lets staff collect payments, shows full payment history, and offers a one-tap WhatsApp reminder link for valid 10-digit Indian mobile numbers.
+- Stops deleting/hiding a customer while they still owe money.
+- Tracks daily expenses with cash vs. digital totals and safe "void with reason" cancellation (never silently deletes records).
 
-Verification: `backend` `lint`, `typecheck`, `test` (6/6), `build`, and all 9 live PostgreSQL 16 integration suites (`tenant`, `auth`, `staff`, `inventory`, `billing`, `customers_expenses`, `invoices`, `accounting`, `dashboard`) passed. `frontend` `lint`, `typecheck`, `test` (21/21), and `build` passed (`vite v7.3.8` pinned). Manual browser walkthrough is pending.
+### 19 December 2026 — Invoices List & Download
+- Tracks every bill as **Paid**, **Partial**, or **Due**.
+- When a customer pays later, the money automatically clears their oldest unpaid bills first (or a specific bill you choose).
+- Owners and Managers can view totals **By Staff** and **By Time** (day, week, month, or time of day) and download a spreadsheet (CSV).
+
+### 19 December 2026 — Suppliers, Purchases & Accounting ("Books")
+- Added Supplier profiles and wholesale purchase bills with GST, delivery/freight sharing, and split or credit payments.
+- **Smart bookkeeping rule:** buying stock adds to **Inventory** (things the shop owns), not **Expenses**. Item cost only moves to **Profit & Loss** when items are actually sold.
+- Automatically keeps the **Balance Sheet** balanced behind the scenes across purchases, sales, expenses, staff advances, stock damage, customer payments, and supplier payments.
+
+### 19 December 2026 — Simple Live Home Dashboard & Final Role Menus
+- Replaced all sample dashboard charts with live shop numbers.
+- Removed the confusing line chart and replaced it with a simple **Where Sales Went** donut chart (plus an **Expense Split** view).
+- Handled loss periods clearly (shows a clear red **Loss** badge instead of confusing negative slices).
+- Removed the separate **Expenses** menu item and placed quick expense boxes right where each person needs them.
+- Moved all **16 Store Ratios** into **Books** so the Home screen stays calm and easy to read.
+- Locked down **Staff** so they only see **Billing**, **My Bills Today**, and read-only **Stock Check**.

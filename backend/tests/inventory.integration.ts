@@ -263,7 +263,10 @@ it("supports catalog search, stock-in deduplication, loose decimals, isolation, 
     for (const p of staffList.body.data) {
       expect(p.lastPurchasePrice).toBeUndefined();
       expect(p.purchasePriceIsTaxInclusive).toBeUndefined();
+      expect(p.avgUnitCost).toBeUndefined();
     }
+    await api.get(`${shopA}/suppliers`).set("Cookie", staffCookie).expect(403);
+    await api.get(`${shopA}/purchases`).set("Cookie", staffCookie).expect(403);
     await post(`${shopA}/inventory/stock-in`, staffCookie)
       .send({
         mode: "LOOSE",

@@ -1083,7 +1083,7 @@
     },
     "/businesses/{id}/expenses": {
       "get": {
-        "summary": "List daily expenses with server-computed summary (EMPLOYEE restricted to today IST)",
+        "summary": "List daily expenses with server-computed summary (EMPLOYEE restricted to own entries today IST)",
         "responses": {
           "200": { "description": "Expenses and cash/digital summary" },
           "default": { "description": "Request failed" }
@@ -1707,6 +1707,22 @@
         ]
       }
     },
+    "/businesses/{id}/accounting/ratios": {
+      "get": {
+        "summary": "All 16 store financial ratios with safe zero-denominator guards (Owner only)",
+        "responses": {
+          "200": { "description": "Store ratios for IST date range" },
+          "403": { "description": "Forbidden" },
+          "default": { "description": "Request failed" }
+        },
+        "security": [{ "access": [] }],
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "in": "query", "name": "from", "schema": { "type": "string" } },
+          { "in": "query", "name": "to", "schema": { "type": "string" } }
+        ]
+      }
+    },
     "/businesses/{id}/dashboard/home": {
       "get": {
         "summary": "Owner live Home dashboard: Pulse KPIs, P&L, Cash Flow, Operating Cost breakdown, trend, 16 ratios, and alerts (Owner only)",
@@ -1741,7 +1757,7 @@
     },
     "/businesses/{id}/dashboard/staff-home": {
       "get": {
-        "summary": "Staff counter home summary (own bills today and read-only low stock count)",
+        "summary": "Staff counter summary (strictly own bills and own non-voided expenses today IST)",
         "responses": {
           "200": { "description": "Staff home summary" },
           "default": { "description": "Request failed" }

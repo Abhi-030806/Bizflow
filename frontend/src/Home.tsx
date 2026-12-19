@@ -1,16 +1,20 @@
-import { lazy, Suspense, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Info } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import {
   getDashboardHome,
   getDashboardOperations,
-  getStaffHome,
-  type RatioMetric,
+  listExpenses,
 } from "./api";
-import { formatInrString, formatPaise, parsePaise } from "./gst";
-
-const HomeTrendChart = lazy(() => import("./HomeTrendChart"));
+import {
+  formatInrCompact,
+  formatPaiseCompact,
+  parseSignedPaise,
+  pluralize,
+} from "./gst";
+import HomeBreakdownChart from "./HomeBreakdownChart";
+import { QuickExpenseForm, RecentExpensesList } from "./InlineExpenses";
 
 type DatePreset = "TODAY" | "WEEK" | "DAYS_30" | "MONTH" | "CUSTOM";
 
@@ -25,43 +29,24 @@ function istMonthStart() {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  NO_SALES: "No sales yet",
-  NO_LIABILITIES: "No dues",
-  NO_CREDIT_SALES: "No Udhaar sales",
-  NO_CREDIT_PURCHASES: "No credit buys",
-  NO_COGS: "No cost data",
-  NO_INVENTORY: "No stock value",
-  NO_GROSS_MARGIN: "Zero/neg. margin",
-  NO_BILLS: "No bills yet",
-  MISSING_COMPONENT: "Needs DSO/DIO/DPO",
-  INSUFFICIENT_HISTORY: "Needs 7+ days",
-};
-
-function formatRatioValue(metric: RatioMetric): string {
-  if (metric.value === null) return "—";
-  if (metric.unit === "pct") return `${metric.value}%`;
-  if (metric.unit === "days") return `${metric.value} d`;
-  if (metric.unit === "currency") return formatInrString(metric.value);
-  return `${metric.value}x`;
-}
-
-function ratioSubNote(metric: RatioMetric): string {
-  if (metric.value === null) {
-    return STATUS_LABELS[metric.statusNote ?? ""] ?? "Not available";
-  }
-  if (metric.usesFallback) return "Uses closing stock";
-  return "";
-}
-
 function isNonZero(moneyStr: string): boolean {
-  const p = parsePaise(moneyStr);
+  const p = parseSignedPaise(moneyStr);
   return p !== null && p !== 0n;
 }
 
 function isPositive(moneyStr: string): boolean {
-  const p = parsePaise(moneyStr);
+  const p = parseSignedPaise(moneyStr);
   return p !== null && p > 0n;
+}
+
+function billCountLabel(count: number): string {
+  return pluralize(count, "bill");
+}
+
+function formatLessAmount(moneyStr: string): string {
+  const p = parseSignedPaise(moneyStr) ?? 0n;
+  if (p === 0n) return "₹0";
+  return `-${formatPaiseCompact(p < 0n ? -p : p)}`;
 }
 
 export function OwnerHome({
@@ -71,10 +56,18 @@ export function OwnerHome({
   businessId: string;
   businessName: string;
 }) {
+  const [searchParams] = useSearchParams();
+  const expenseFormRef = useRef<HTMLDivElement>(null);
   const [preset, setPreset] = useState<DatePreset>("MONTH");
   const [customFrom, setCustomFrom] = useState(() => istMonthStart());
   const [customTo, setCustomTo] = useState(() => istDate(0));
-  const [showAllRatios, setShowAllRatios] = useState(false);
+
+  const [cashFlowOpen, setCashFlowOpen] = useState(false);
+  const [expenseListOpen, setExpenseListOpen] = useState(false);
+  const [expenseFormOpen, setExpenseFormOpen] = useState(
+    () => searchParams.get("addExpense") === "1",
+  );
+  const [toast, setToast] = useState("");
 
   const { from, to } = useMemo(() => {
     if (preset === "TODAY") return { from: istDate(0), to: istDate(0) };
@@ -87,9 +80,17 @@ export function OwnerHome({
   const homeQuery = useQuery({
     queryKey: ["dashboard-home", businessId, from, to],
     queryFn: () => getDashboardHome(businessId, { from, to }),
+    enabled: Boolean(from && to && from <= to),
+  });
+
+  const expensesSummaryQuery = useQuery({
+    queryKey: ["expenses", businessId, from, to, "summary"],
+    queryFn: () => listExpenses(businessId, { from, to, includeVoided: false }),
+    enabled: Boolean(from && to && from <= to),
   });
 
   const data = homeQuery.data;
+  const netProfitPaise = data ? (parseSignedPaise(data.pulse.netProfit) ?? 0n) : 0n;
 
   const isBrandNew =
     data &&
@@ -98,36 +99,53 @@ export function OwnerHome({
     !isNonZero(data.cashFlow.closingLiquidCash) &&
     !isNonZero(data.cashFlow.openingLiquidCash);
 
+  const openQuickExpense = () => {
+    setExpenseFormOpen(true);
+    setTimeout(() => {
+      expenseFormRef.current?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }, 40);
+  };
+
+  const moneyReceived = data
+    ? (parseSignedPaise(data.cashFlow.operating.cashAndDigitalSales) ?? 0n) +
+      (parseSignedPaise(data.cashFlow.operating.udhaarCollected) ?? 0n)
+    : 0n;
+  const stockPaidOut = data
+    ? (parseSignedPaise(data.cashFlow.operating.purchasesPaid) ?? 0n) +
+      (parseSignedPaise(data.cashFlow.operating.suppliersPaid) ?? 0n)
+    : 0n;
+  const expensesPaidOut = data
+    ? (parseSignedPaise(data.cashFlow.operating.operatingExpensesPaid) ?? 0n) +
+      (parseSignedPaise(data.cashFlow.operating.staffAdvancesNet) ?? 0n) +
+      (parseSignedPaise(data.cashFlow.operating.gstTaxPaid) ?? 0n) +
+      (parseSignedPaise(data.cashFlow.operating.otherOperating) ?? 0n)
+    : 0n;
+  const gstDiffPaise = data
+    ? (parseSignedPaise(data.pulse.totalBilled) ?? 0n) -
+      (parseSignedPaise(data.pulse.netSales) ?? 0n)
+    : 0n;
+
+  const expCount = expensesSummaryQuery.data?.summary.count ?? 0;
+  const expTotal = expensesSummaryQuery.data?.summary.totalAmount ?? "0.00";
+
   return (
     <div className="stack">
-      <div className="row flex-wrap" style={{ gap: 10 }}>
-        <div>
-          <h2>Home</h2>
-          <small>{businessName} · Live overview</small>
-        </div>
-        {data && (
-          <Link
-            to="/books"
-            className={
-              data.balanceSheetHealthy.isBalanced ? "pill-balanced" : "pill-warn"
-            }
-            style={{ textDecoration: "none" }}
-          >
-            {data.balanceSheetHealthy.isBalanced
-              ? "Balance Sheet: Balanced"
-              : `Balance Sheet diff: ${formatInrString(data.balanceSheetHealthy.balanceDiff)}`}
-          </Link>
-        )}
-      </div>
-
+      {/* Compact date range bar + balance status */}
       <div className="row flex-wrap" style={{ gap: 8 }}>
-        <div className="chip-group" role="group" aria-label="Home date range">
+        <div
+          className="date-pills-scroll"
+          role="group"
+          aria-label="Home date range"
+        >
           {(
             [
               ["TODAY", "Today"],
-              ["WEEK", "7 Days"],
-              ["DAYS_30", "30 Days"],
-              ["MONTH", "This Month"],
+              ["WEEK", "7d"],
+              ["DAYS_30", "30d"],
+              ["MONTH", "Month"],
               ["CUSTOM", "Custom"],
             ] as const
           ).map(([k, label]) => (
@@ -141,25 +159,47 @@ export function OwnerHome({
             </button>
           ))}
         </div>
-        {preset === "CUSTOM" && (
-          <div className="row" style={{ gap: 8 }}>
-            <input
-              type="date"
-              aria-label="From date"
-              className="date-input"
-              value={customFrom}
-              onChange={(e) => setCustomFrom(e.target.value)}
-            />
-            <input
-              type="date"
-              aria-label="To date"
-              className="date-input"
-              value={customTo}
-              onChange={(e) => setCustomTo(e.target.value)}
-            />
-          </div>
+        {data && (
+          <Link
+            to="/books"
+            className={
+              data.balanceSheetHealthy.isBalanced ? "pill-balanced" : "pill-warn"
+            }
+            style={{ textDecoration: "none" }}
+          >
+            {data.balanceSheetHealthy.isBalanced ? "Balanced" : "Alert"}
+          </Link>
         )}
       </div>
+
+      {preset === "CUSTOM" && (
+        <div className="row" style={{ gap: 8, justifyContent: "flex-start" }}>
+          <input
+            type="date"
+            aria-label="From date"
+            className="date-input"
+            max={customTo || undefined}
+            value={customFrom}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCustomFrom(v);
+              if (v && customTo && v > customTo) setCustomTo(v);
+            }}
+          />
+          <input
+            type="date"
+            aria-label="To date"
+            className="date-input"
+            min={customFrom || undefined}
+            value={customTo}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCustomTo(v);
+              if (v && customFrom && v < customFrom) setCustomFrom(v);
+            }}
+          />
+        </div>
+      )}
 
       {homeQuery.isLoading ? (
         <section>Loading live dashboard…</section>
@@ -191,394 +231,287 @@ export function OwnerHome({
             </section>
           )}
 
-          {/* Zone 1: 4 Pulse Cards */}
-          <div className="home-grid-4">
+          {/* Zone 1: 4 Clean Pulse Cards (2x2 on desktop) */}
+          <div className="home-grid-2-pulse">
             <section className="kpi-card">
-              <small>Net Sales</small>
-              <div className="kpi-value">{formatInrString(data.pulse.netSales)}</div>
+              <small>Sales</small>
+              <div className="kpi-value">{formatInrCompact(data.pulse.netSales)}</div>
               <div className="kpi-sub">
-                {data.pulse.billCount} bills · Cash {formatInrString(data.pulse.paymentSplit.cash)} · UPI{" "}
-                {formatInrString(data.pulse.paymentSplit.upi)} · Card{" "}
-                {formatPaise(
-                  (parsePaise(data.pulse.paymentSplit.debitCard) ?? 0n) +
-                    (parsePaise(data.pulse.paymentSplit.creditCard) ?? 0n),
+                {billCountLabel(data.pulse.billCount)} · Cash{" "}
+                {formatInrCompact(data.pulse.paymentSplit.cash)} · UPI{" "}
+                {formatInrCompact(data.pulse.paymentSplit.upi)} · Card{" "}
+                {formatPaiseCompact(
+                  (parseSignedPaise(data.pulse.paymentSplit.debitCard) ?? 0n) +
+                    (parseSignedPaise(data.pulse.paymentSplit.creditCard) ?? 0n),
                 )}{" "}
-                · Udhaar {formatInrString(data.pulse.paymentSplit.udhaar)}
+                · Udhaar {formatInrCompact(data.pulse.paymentSplit.udhaar)}
+                {gstDiffPaise > 0n && (
+                  <>
+                    {" · "}Excl. {formatPaiseCompact(gstDiffPaise)} GST ·{" "}
+                    {formatInrCompact(data.pulse.totalBilled)} billed
+                  </>
+                )}
               </div>
             </section>
 
             <section className="kpi-card">
-              <small>Profit</small>
+              <small>Your Profit</small>
               <div
                 className={`kpi-value ${
-                  (parsePaise(data.pulse.netProfit) ?? 0n) < 0n ? "text-err" : ""
+                  netProfitPaise < 0n ? "text-err" : "text-ok"
                 }`}
               >
-                {formatInrString(data.pulse.netProfit)}
+                {formatInrCompact(data.pulse.netProfit)}
               </div>
-              <div className="kpi-sub">
-                Gross {formatInrString(data.pulse.grossProfit)} · Net{" "}
-                {formatInrString(data.pulse.netProfit)}
-              </div>
+              <div className="kpi-sub">After item cost &amp; expenses</div>
             </section>
 
             <section className="kpi-card">
-              <small>Operating Cost</small>
+              <div className="row" style={{ gap: 6 }}>
+                <small>Shop Expenses</small>
+                <button
+                  type="button"
+                  className="chip chip-sm"
+                  onClick={openQuickExpense}
+                >
+                  <Plus size={12} aria-hidden /> Add Expense
+                </button>
+              </div>
               <div className="kpi-value">
-                {formatInrString(data.pulse.operatingCost)}
+                {formatInrCompact(data.pulse.operatingCost)}
               </div>
-              <div className="kpi-sub">Excludes stock &amp; COGS</div>
+              <div className="kpi-sub">
+                Tea, rent, bills, delivery — excludes stock
+              </div>
             </section>
 
             <section className="kpi-card">
-              <small>Net Cash Flow</small>
-              <div
-                className={`kpi-value ${
-                  (parsePaise(data.pulse.netCashFlow) ?? 0n) < 0n ? "text-err" : ""
-                }`}
-              >
-                {formatInrString(data.pulse.netCashFlow)}
+              <small>Cash + Bank</small>
+              <div className="kpi-value">
+                {formatInrCompact(data.cashFlow.closingLiquidCash)}
               </div>
               <div className="kpi-sub">
-                Drawer {formatInrString(data.pulse.expectedDrawerCash)} · Bank{" "}
-                {formatInrString(data.pulse.bankDigitalBalance)}
+                Cash box {formatInrCompact(data.cashFlow.closingDrawerCash)} · Bank{" "}
+                {formatInrCompact(data.cashFlow.closingBankCash)}
               </div>
             </section>
           </div>
 
-          {/* Zone 2: P&L vs Cash Flow */}
+          {toast && (
+            <div className="toast-banner" role="status">
+              <span>{toast}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Dismiss message"
+                onClick={() => setToast("")}
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </div>
+          )}
+
+          {/* Inline Quick Expense Form (opens immediately without expanding history list) */}
+          {expenseFormOpen && (
+            <div ref={expenseFormRef}>
+              <QuickExpenseForm
+                businessId={businessId}
+                role="OWNER"
+                heading="Quick Expense"
+                submitLabel="Save Expense"
+                onSaved={(savedAmount) => {
+                  setExpenseFormOpen(false);
+                  setToast(
+                    `${formatInrCompact(savedAmount)} expense saved · Profit updated`,
+                  );
+                }}
+                onCancel={() => setExpenseFormOpen(false)}
+              />
+            </div>
+          )}
+
+          {/* Zone 2: Donut Chart + Simple Profit & Loss (side-by-side) */}
           <div className="home-grid-2">
+            <HomeBreakdownChart
+              netSales={data.pulse.netSales}
+              otherIncome={data.profitAndLoss.otherIncome}
+              cogs={data.pulse.cogs}
+              operatingCost={data.pulse.operatingCost}
+              netProfit={data.pulse.netProfit}
+              operatingCostBreakdown={data.operatingCostBreakdown}
+            />
+
             <section aria-labelledby="home-pnl-heading">
               <div className="row mb-2">
                 <h2 id="home-pnl-heading">Profit &amp; Loss</h2>
                 <Link className="meta-line" to="/books">
-                  Open Books →
+                  Full Accounts →
                 </Link>
               </div>
               <div className="bs-row">
-                <span>Net Sales</span>
+                <span>Sales</span>
                 <strong className="num-col">
-                  {formatInrString(data.profitAndLoss.netSales)}
+                  {formatInrCompact(data.profitAndLoss.netSales)}
                 </strong>
               </div>
               {isNonZero(data.profitAndLoss.otherIncome) && (
                 <div className="bs-row">
-                  <span>Other Income (Inventory Gain)</span>
+                  <span>Other Income (Stock Gain)</span>
                   <strong className="num-col">
-                    {formatInrString(data.profitAndLoss.otherIncome)}
+                    {formatInrCompact(data.profitAndLoss.otherIncome)}
                   </strong>
                 </div>
               )}
               <div className="bs-row">
-                <span>Less: Cost of Goods Sold</span>
+                <span>Less: Cost of items</span>
                 <strong className="num-col">
-                  -{formatInrString(data.profitAndLoss.cogs)}
+                  {formatLessAmount(data.profitAndLoss.cogs)}
                 </strong>
               </div>
               <div className="bs-row" style={{ fontWeight: 700 }}>
                 <span>Gross Profit</span>
                 <span className="num-col">
-                  {formatInrString(data.profitAndLoss.grossProfit)}
+                  {formatInrCompact(data.profitAndLoss.grossProfit)}
                 </span>
               </div>
               <div className="bs-row">
-                <span>Less: Operating Cost</span>
+                <span>Less: Shop expenses</span>
                 <strong className="num-col">
-                  -{formatInrString(data.profitAndLoss.operatingCost)}
+                  {formatLessAmount(data.profitAndLoss.operatingCost)}
                 </strong>
               </div>
               <div className="bs-total">
-                <span>Net Profit</span>
-                <span className="num-col">
-                  {formatInrString(data.profitAndLoss.netProfit)}
+                <span>Your Profit</span>
+                <span
+                  className={`num-col ${
+                    netProfitPaise < 0n ? "text-err" : "text-ok"
+                  }`}
+                >
+                  {formatInrCompact(data.profitAndLoss.netProfit)}
                 </span>
               </div>
               {data.profitAndLoss.unpricedSaleItemsCount > 0 && (
-                <p className="helper-note mt-3">
-                  {data.profitAndLoss.unpricedSaleItemsCount} sold item(s) lack a
-                  cost price. <Link to="/inventory">Update costs →</Link>
+                <p className="helper-note-amber mt-3">
+                  {data.profitAndLoss.unpricedSaleItemsCount === 1
+                    ? "1 sold item lacks a cost price."
+                    : `${data.profitAndLoss.unpricedSaleItemsCount} sold items lack a cost price.`}{" "}
+                  <Link to="/inventory">Update costs →</Link>
                 </p>
               )}
             </section>
+          </div>
 
-            <section aria-labelledby="home-cf-heading">
-              <div className="row mb-2">
-                <h2 id="home-cf-heading">Cash Flow</h2>
+          {/* Zone 3: Two Compact Collapsed Strips (BOTH collapsed by default) */}
+          <section className="collapse-card" aria-label="Cash Flow summary">
+            <div className="collapse-bar">
+              <div className="row flex-wrap" style={{ gap: 10 }}>
+                <strong>Cash Flow</strong>
+                <span className="meta-line" style={{ fontSize: 13 }}>
+                  Opening {formatInrCompact(data.cashFlow.openingLiquidCash)} →
+                  Closing {formatInrCompact(data.cashFlow.closingLiquidCash)}
+                </span>
                 <span
                   className={
                     data.cashFlow.isReconciled ? "pill-balanced" : "pill-warn"
                   }
                 >
-                  {data.cashFlow.isReconciled ? "Reconciled" : "Check diff"}
+                  {data.cashFlow.isReconciled ? "Matched" : "Check diff"}
                 </span>
               </div>
-              <div className="bs-row">
-                <span>Cash &amp; digital sales</span>
-                <strong className="num-col text-ok">
-                  {formatInrString(data.cashFlow.operating.cashAndDigitalSales)}
-                </strong>
-              </div>
-              <div className="bs-row">
-                <span>Udhaar collected</span>
-                <strong className="num-col text-ok">
-                  {formatInrString(data.cashFlow.operating.udhaarCollected)}
-                </strong>
-              </div>
-              <div className="bs-row">
-                <span>Purchases &amp; suppliers paid</span>
-                <strong className="num-col">
-                  {formatPaise(
-                    (parsePaise(data.cashFlow.operating.purchasesPaid) ?? 0n) +
-                      (parsePaise(data.cashFlow.operating.suppliersPaid) ?? 0n),
-                  )}
-                </strong>
-              </div>
-              <div className="bs-row">
-                <span>Operating expenses paid</span>
-                <strong className="num-col">
-                  {formatInrString(data.cashFlow.operating.operatingExpensesPaid)}
-                </strong>
-              </div>
-              {isNonZero(data.cashFlow.operating.staffAdvancesNet) && (
+              <button
+                type="button"
+                className="chip chip-sm"
+                aria-expanded={cashFlowOpen}
+                onClick={() => setCashFlowOpen(!cashFlowOpen)}
+              >
+                {cashFlowOpen ? "Hide details" : "Show details"}
+                {cashFlowOpen ? (
+                  <ChevronUp size={13} aria-hidden />
+                ) : (
+                  <ChevronDown size={13} aria-hidden />
+                )}
+              </button>
+            </div>
+            {cashFlowOpen && (
+              <div className="mt-3">
                 <div className="bs-row">
-                  <span>Staff advances (Asset)</span>
-                  <strong className="num-col">
-                    {formatInrString(data.cashFlow.operating.staffAdvancesNet)}
+                  <span>Money Received (Sales &amp; Udhaar)</span>
+                  <strong className="num-col text-ok">
+                    {formatPaiseCompact(moneyReceived)}
                   </strong>
                 </div>
-              )}
-              {isNonZero(data.cashFlow.operating.gstTaxPaid) && (
                 <div className="bs-row">
-                  <span>GST paid</span>
+                  <span>Stock &amp; suppliers paid</span>
                   <strong className="num-col">
-                    {formatInrString(data.cashFlow.operating.gstTaxPaid)}
+                    {formatPaiseCompact(stockPaidOut)}
                   </strong>
                 </div>
-              )}
-              <div className="bs-row" style={{ fontWeight: 700 }}>
-                <span>Net Operating Cash</span>
-                <span className="num-col">
-                  {formatInrString(data.cashFlow.operating.netOperatingCashFlow)}
-                </span>
-              </div>
-              {(isNonZero(data.cashFlow.financing.ownerCapitalIn) ||
-                isNonZero(data.cashFlow.financing.ownerDrawingsOut)) && (
                 <div className="bs-row">
-                  <span>Owner capital / drawings</span>
+                  <span>Shop expenses paid</span>
                   <strong className="num-col">
-                    {formatInrString(data.cashFlow.financing.netFinancingCashFlow)}
+                    {formatPaiseCompact(expensesPaidOut)}
                   </strong>
                 </div>
-              )}
-              {isNonZero(data.cashFlow.openingAdjustments) && (
-                <div className="bs-row">
-                  <span>Opening balances added</span>
-                  <strong className="num-col">
-                    {formatInrString(data.cashFlow.openingAdjustments)}
-                  </strong>
-                </div>
-              )}
-              <div className="bs-total">
-                <span>
-                  {formatInrString(data.cashFlow.openingLiquidCash)} → Closing
-                </span>
-                <span className="num-col">
-                  {formatInrString(data.cashFlow.closingLiquidCash)}
-                </span>
-              </div>
-            </section>
-          </div>
-
-          {/* Trend Chart */}
-          <Suspense fallback={<section>Loading chart…</section>}>
-            <HomeTrendChart data={data.trend} />
-          </Suspense>
-
-          {/* Operating Cost Breakdown */}
-          <section aria-labelledby="opex-breakdown-heading">
-            <h2 id="opex-breakdown-heading" className="mb-2">
-              Operating Cost Breakdown
-            </h2>
-            {data.operatingCostBreakdown.length === 0 ? (
-              <p className="meta-line">No operating costs in this period.</p>
-            ) : (
-              <div>
-                {data.operatingCostBreakdown.map((item) => (
-                  <div className="cost-bar-row" key={item.code}>
-                    <div className="row" style={{ fontSize: 13 }}>
-                      <span>{item.name}</span>
-                      <span>
-                        <strong>{formatInrString(item.amount)}</strong>{" "}
-                        <small>
-                          ({item.pctOfOpex}% of OpEx
-                          {item.pctOfNetSales !== null
-                            ? ` · ${item.pctOfNetSales}% of Sales`
-                            : ""}
-                          )
-                        </small>
-                      </span>
-                    </div>
-                    <div className="cost-bar-track">
-                      <div
-                        className="cost-bar-fill"
-                        style={{
-                          width: `${Math.min(100, Math.max(2, Number(item.pctOfOpex)))}%`,
-                        }}
-                      />
-                    </div>
+                {(isNonZero(data.cashFlow.financing.ownerCapitalIn) ||
+                  isNonZero(data.cashFlow.financing.ownerDrawingsOut)) && (
+                  <div className="bs-row">
+                    <span>Owner Capital / Drawings</span>
+                    <strong className="num-col">
+                      {formatInrCompact(data.cashFlow.financing.netFinancingCashFlow)}
+                    </strong>
                   </div>
-                ))}
+                )}
+                <div className="bs-row" style={{ fontWeight: 700 }}>
+                  <span>Cash Change</span>
+                  <span className="num-col">
+                    {formatInrCompact(data.cashFlow.netCashChange)}
+                  </span>
+                </div>
+                <div className="bs-total">
+                  <span>
+                    Opening {formatInrCompact(data.cashFlow.openingLiquidCash)} →
+                    Closing {formatInrCompact(data.cashFlow.closingLiquidCash)}
+                  </span>
+                </div>
               </div>
             )}
           </section>
 
-          {/* Zone 3: Store Ratios */}
-          <div className="stack" style={{ gap: 10 }}>
-            <div className="row flex-wrap">
-              <h2>Store Ratios</h2>
+          <section className="collapse-card" aria-label="Recent Expenses summary">
+            <div className="collapse-bar">
+              <div className="row flex-wrap" style={{ gap: 10 }}>
+                <strong>Recent Expenses</strong>
+                <span className="meta-line" style={{ fontSize: 13 }}>
+                  {expCount} {expCount === 1 ? "entry" : "entries"} ·{" "}
+                  {formatInrCompact(expTotal)}
+                </span>
+              </div>
               <button
                 type="button"
-                className="chip"
-                onClick={() => setShowAllRatios(!showAllRatios)}
+                className="chip chip-sm"
+                aria-expanded={expenseListOpen}
+                onClick={() => setExpenseListOpen(!expenseListOpen)}
               >
-                {showAllRatios ? "Hide full ratio table" : "View all 16 ratios"}
+                {expenseListOpen ? "Hide list" : "Show list"}
+                {expenseListOpen ? (
+                  <ChevronUp size={13} aria-hidden />
+                ) : (
+                  <ChevronDown size={13} aria-hidden />
+                )}
               </button>
             </div>
-
-            <div className="home-grid-3">
-              {(
-                [
-                  [
-                    "Gross Margin",
-                    data.ratios.grossMarginPct,
-                    "Gross Profit ÷ Net Sales × 100",
-                  ],
-                  [
-                    "Net Margin",
-                    data.ratios.netProfitMarginPct,
-                    "Net Profit ÷ Net Sales × 100",
-                  ],
-                  [
-                    "Operating Cost %",
-                    data.ratios.operatingCostRatioPct,
-                    "Operating Cost ÷ Net Sales × 100",
-                  ],
-                  [
-                    "Udhaar Days (DSO)",
-                    data.ratios.dsoDays,
-                    "Ending Udhaar ÷ Udhaar Issued × Days in period",
-                  ],
-                  [
-                    "Inventory Days (DIO)",
-                    data.ratios.dioDays,
-                    "Average Inventory ÷ COGS × Days in period",
-                  ],
-                  [
-                    "Current Ratio",
-                    data.ratios.currentRatio,
-                    "Current Assets ÷ Current Liabilities",
-                  ],
-                ] as const
-              ).map(([label, metric, formula]) => (
-                <div className="ratio-card" key={label}>
-                  <div className="row" style={{ gap: 6 }}>
-                    <small>{label}</small>
-                    <span title={formula} aria-label={`${label}: ${formula}`}>
-                      <Info size={13} color="#76816d" />
-                    </span>
-                  </div>
-                  <div className="ratio-val">{formatRatioValue(metric)}</div>
-                  {ratioSubNote(metric) && (
-                    <span className="meta-line">{ratioSubNote(metric)}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {showAllRatios && (
-              <section>
-                <div className="overflow-auto">
-                  <table aria-label="All store ratios">
-                    <thead>
-                      <tr>
-                        <th>Group</th>
-                        <th>Ratio</th>
-                        <th className="num-col">Value</th>
-                        <th>Note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(
-                        [
-                          ["Profitability", "COGS Ratio", data.ratios.cogsRatioPct],
-                          [
-                            "Profitability",
-                            "Shrinkage Ratio",
-                            data.ratios.shrinkageRatioPct,
-                          ],
-                          [
-                            "Profitability",
-                            "Break-Even Sales",
-                            data.ratios.breakEvenSales,
-                          ],
-                          [
-                            "Cash & Liquidity",
-                            "Quick Ratio",
-                            data.ratios.quickRatio,
-                          ],
-                          [
-                            "Cash & Liquidity",
-                            "Cash Realization %",
-                            data.ratios.cashRealizationPct,
-                          ],
-                          [
-                            "Working Capital Cycle",
-                            "Inventory Turnover (Annual)",
-                            data.ratios.inventoryTurnoverAnnualized,
-                          ],
-                          [
-                            "Working Capital Cycle",
-                            "Supplier Days (DPO)",
-                            data.ratios.dpoDays,
-                          ],
-                          [
-                            "Working Capital Cycle",
-                            "Cash Conversion Cycle",
-                            data.ratios.cashConversionCycleDays,
-                          ],
-                          [
-                            "Counter Efficiency",
-                            "Udhaar Share %",
-                            data.ratios.udhaarSharePct,
-                          ],
-                          [
-                            "Counter Efficiency",
-                            "Average Bill Value",
-                            data.ratios.avgBillValue,
-                          ],
-                        ] as const
-                      ).map(([group, name, metric]) => (
-                        <tr key={name}>
-                          <td>
-                            <small>{group}</small>
-                          </td>
-                          <td>{name}</td>
-                          <td className="num-col">
-                            <strong>{formatRatioValue(metric)}</strong>
-                          </td>
-                          <td>
-                            <span className="meta-line">
-                              {ratioSubNote(metric) || "OK"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+            {expenseListOpen && (
+              <div className="mt-3">
+                <RecentExpensesList
+                  businessId={businessId}
+                  role="OWNER"
+                  from={from}
+                  to={to}
+                  title=""
+                />
+              </div>
             )}
-          </div>
+          </section>
 
           {/* Zone 4: Needs Attention */}
           <section aria-labelledby="needs-attention-heading">
@@ -586,21 +519,23 @@ export function OwnerHome({
               Needs Attention
             </h2>
             <div className="alert-list">
-              <Link className="alert-row" to="/books">
-                <span>Expected Drawer Cash</span>
-                <strong>{formatInrString(data.pulse.expectedDrawerCash)}</strong>
-              </Link>
+              {data.alerts.lowStockCount > 0 && (
+                <Link className="alert-row" to="/inventory">
+                  <span>Low-stock items</span>
+                  <strong>{pluralize(data.alerts.lowStockCount, "item")}</strong>
+                </Link>
+              )}
 
               {data.alerts.pendingUdhaarCustomers > 0 && (
                 <Link className="alert-row" to="/customers">
                   <span>
-                    Pending Udhaar ({data.alerts.pendingUdhaarCustomers} customers)
+                    Pending Udhaar ({pluralize(data.alerts.pendingUdhaarCustomers, "customer")})
                     {isPositive(data.alerts.overdueUdhaarTotal)
-                      ? ` · ${formatInrString(data.alerts.overdueUdhaarTotal)} over 30 days`
+                      ? ` · ${formatInrCompact(data.alerts.overdueUdhaarTotal)} over 30 days`
                       : ""}
                   </span>
                   <strong className="text-err">
-                    {formatInrString(data.alerts.pendingUdhaarTotal)}
+                    {formatInrCompact(data.alerts.pendingUdhaarTotal)}
                   </strong>
                 </Link>
               )}
@@ -608,28 +543,21 @@ export function OwnerHome({
               {data.alerts.supplierPayableCount > 0 && (
                 <Link className="alert-row" to="/suppliers">
                   <span>
-                    Supplier Dues ({data.alerts.supplierPayableCount} suppliers)
+                    Supplier Dues ({pluralize(data.alerts.supplierPayableCount, "supplier")})
                   </span>
                   <strong className="text-err">
-                    {formatInrString(data.alerts.supplierPayableTotal)}
+                    {formatInrCompact(data.alerts.supplierPayableTotal)}
                   </strong>
-                </Link>
-              )}
-
-              {data.alerts.lowStockCount > 0 && (
-                <Link className="alert-row" to="/inventory">
-                  <span>Low-stock items</span>
-                  <strong>{data.alerts.lowStockCount} items</strong>
                 </Link>
               )}
 
               {data.alerts.deadStockCount > 0 && (
                 <Link className="alert-row" to="/inventory">
                   <span>
-                    Dead stock (no sale in 60+ days · {data.alerts.deadStockCount}{" "}
-                    items)
+                    Dead stock (no sale in 60+ days ·{" "}
+                    {pluralize(data.alerts.deadStockCount, "item")})
                   </span>
-                  <strong>{formatInrString(data.alerts.deadStockValue)}</strong>
+                  <strong>{formatInrCompact(data.alerts.deadStockValue)}</strong>
                 </Link>
               )}
 
@@ -650,7 +578,7 @@ export function OwnerHome({
                 data.alerts.deadStockCount === 0 &&
                 data.alerts.unpricedStockCount === 0 &&
                 data.alerts.unpricedSaleItemsCount === 0 && (
-                  <p className="helper-note">All clear today.</p>
+                  <p className="helper-note">All clear today</p>
                 )}
             </div>
           </section>
@@ -662,23 +590,73 @@ export function OwnerHome({
 
 export function ManagerHome({
   businessId,
-  businessName,
 }: {
   businessId: string;
   businessName: string;
 }) {
+  const [searchParams] = useSearchParams();
+  const [expenseFormOpen, setExpenseFormOpen] = useState(
+    () => searchParams.get("addExpense") === "1",
+  );
+  const [expenseListOpen, setExpenseListOpen] = useState(false);
+  const [toast, setToast] = useState("");
+  const [expFrom, setExpFrom] = useState(() => istDate(0));
+  const [expTo, setExpTo] = useState(() => istDate(0));
+
   const opsQuery = useQuery({
     queryKey: ["dashboard-ops", businessId],
     queryFn: () => getDashboardOperations(businessId),
   });
+  const expensesSummaryQuery = useQuery({
+    queryKey: ["expenses", businessId, expFrom, expTo, "summary"],
+    queryFn: () =>
+      listExpenses(businessId, { from: expFrom, to: expTo, includeVoided: false }),
+  });
+
   const data = opsQuery.data;
+  const expCount = expensesSummaryQuery.data?.summary.count ?? 0;
+  const expTotal = expensesSummaryQuery.data?.summary.totalAmount ?? "0.00";
 
   return (
     <div className="stack">
-      <div>
-        <h2>Operations Home</h2>
-        <small>{businessName} · Today&apos;s counter snapshot</small>
+      <div className="row flex-wrap">
+        <small>Today&apos;s counter snapshot</small>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => setExpenseFormOpen(!expenseFormOpen)}
+        >
+          <Plus size={14} aria-hidden /> Add Expense
+        </button>
       </div>
+
+      {toast && (
+        <div className="toast-banner" role="status">
+          <span>{toast}</span>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Dismiss message"
+            onClick={() => setToast("")}
+          >
+            <X size={14} aria-hidden />
+          </button>
+        </div>
+      )}
+
+      {expenseFormOpen && (
+        <QuickExpenseForm
+          businessId={businessId}
+          role="MANAGER"
+          heading="Quick Expense"
+          submitLabel="Save Expense"
+          onSaved={(savedAmount) => {
+            setExpenseFormOpen(false);
+            setToast(`${formatInrCompact(savedAmount)} expense saved.`);
+          }}
+          onCancel={() => setExpenseFormOpen(false)}
+        />
+      )}
 
       {opsQuery.isLoading ? (
         <section>Loading today&apos;s snapshot…</section>
@@ -688,114 +666,112 @@ export function ManagerHome({
         </section>
       ) : (
         <>
-          <div className="home-grid-4">
+          <div className="home-grid-2-pulse">
             <section className="kpi-card">
-              <small>Today&apos;s Sales</small>
-              <div className="kpi-value">{formatInrString(data.todayBilled)}</div>
+              <small>Today&apos;s Sales (incl. GST)</small>
+              <div className="kpi-value">{formatInrCompact(data.todayBilled)}</div>
               <div className="kpi-sub">
-                Cash {formatInrString(data.paymentSplit.cash)} · UPI{" "}
-                {formatInrString(data.paymentSplit.upi)} · Udhaar{" "}
-                {formatInrString(data.paymentSplit.udhaar)}
+                Cash {formatInrCompact(data.paymentSplit.cash)} · UPI{" "}
+                {formatInrCompact(data.paymentSplit.upi)} · Udhaar{" "}
+                {formatInrCompact(data.paymentSplit.udhaar)}
               </div>
             </section>
             <section className="kpi-card">
-              <small>Bills Count</small>
+              <small>Bills</small>
               <div className="kpi-value">{data.billCount}</div>
               <div className="kpi-sub">Completed today</div>
             </section>
             <section className="kpi-card">
               <small>Expected Drawer Cash</small>
               <div className="kpi-value">
-                {formatInrString(data.expectedDrawerCash)}
+                {formatInrCompact(data.expectedDrawerCash)}
               </div>
-              <div className="kpi-sub">Cash in hand (1010)</div>
+              <div className="kpi-sub">Cash box balance</div>
             </section>
             <section className="kpi-card">
               <small>Today&apos;s Expenses</small>
               <div className="kpi-value">
-                {formatInrString(data.todayExpensesTotal)}
+                {formatInrCompact(data.todayExpensesTotal)}
               </div>
               <div className="kpi-sub">Excludes voided</div>
             </section>
           </div>
+
+          <section className="collapse-card" aria-label="Recent Expenses summary">
+            <div className="collapse-bar">
+              <div className="row flex-wrap" style={{ gap: 10 }}>
+                <strong>Recent Expenses</strong>
+                <span className="meta-line" style={{ fontSize: 13 }}>
+                  {expCount} {expCount === 1 ? "entry" : "entries"} ·{" "}
+                  {formatInrCompact(expTotal)}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="chip chip-sm"
+                aria-expanded={expenseListOpen}
+                onClick={() => setExpenseListOpen(!expenseListOpen)}
+              >
+                {expenseListOpen ? "Hide list" : "Show list"}
+                {expenseListOpen ? (
+                  <ChevronUp size={13} aria-hidden />
+                ) : (
+                  <ChevronDown size={13} aria-hidden />
+                )}
+              </button>
+            </div>
+            {expenseListOpen && (
+              <div className="stack mt-3" style={{ gap: 10 }}>
+                <div className="row flex-wrap" style={{ gap: 8 }}>
+                  <input
+                    type="date"
+                    aria-label="Expense from date"
+                    className="date-input"
+                    value={expFrom}
+                    onChange={(e) => setExpFrom(e.target.value)}
+                  />
+                  <input
+                    type="date"
+                    aria-label="Expense to date"
+                    className="date-input"
+                    value={expTo}
+                    onChange={(e) => setExpTo(e.target.value)}
+                  />
+                </div>
+                <RecentExpensesList
+                  businessId={businessId}
+                  role="MANAGER"
+                  from={expFrom}
+                  to={expTo}
+                  title=""
+                />
+              </div>
+            )}
+          </section>
 
           <section>
             <h2 className="mb-3">Needs Attention</h2>
             <div className="alert-list">
               <Link className="alert-row" to="/inventory">
                 <span>Low-stock items</span>
-                <strong>{data.lowStockCount} items</strong>
+                <strong>{pluralize(data.lowStockCount, "item")}</strong>
               </Link>
               <Link className="alert-row" to="/customers">
                 <span>
-                  Pending Udhaar ({data.pendingUdhaarCustomers} customers)
+                  Pending Udhaar ({pluralize(data.pendingUdhaarCustomers, "customer")})
                 </span>
-                <strong>{formatInrString(data.pendingUdhaarTotal)}</strong>
+                <strong>{formatInrCompact(data.pendingUdhaarTotal)}</strong>
               </Link>
               {data.supplierPayableCount > 0 && (
                 <Link className="alert-row" to="/suppliers">
                   <span>Suppliers with pending dues</span>
-                  <strong>{data.supplierPayableCount} suppliers</strong>
+                  <strong>{pluralize(data.supplierPayableCount, "supplier")}</strong>
                 </Link>
               )}
             </div>
           </section>
         </>
       )}
-    </div>
-  );
-}
-
-export function StaffHome({
-  businessId,
-  businessName,
-}: {
-  businessId: string;
-  businessName: string;
-}) {
-  const staffQuery = useQuery({
-    queryKey: ["staff-home", businessId],
-    queryFn: () => getStaffHome(businessId),
-  });
-  const data = staffQuery.data;
-
-  return (
-    <div className="stack">
-      <section>
-        <h2>My Bills Today</h2>
-        <small>{businessName}</small>
-        <div className="home-grid-2 mt-3">
-          <div className="balance-card">
-            <small>Bills created</small>
-            <strong>{data?.myBillsTodayCount ?? 0}</strong>
-          </div>
-          <div className="balance-card">
-            <small>Total billed</small>
-            <strong>
-              {formatInrString(data?.myBilledTodayTotal ?? "0.00")}
-            </strong>
-          </div>
-        </div>
-      </section>
-
-      <div className="quick-actions-grid">
-        <Link className="quick-action-card" to="/billing">
-          <span>New Bill</span>
-          <ArrowRight size={18} aria-hidden />
-        </Link>
-        <Link className="quick-action-card" to="/customers">
-          <span>Customers</span>
-          <ArrowRight size={18} aria-hidden />
-        </Link>
-        <Link className="quick-action-card" to="/expenses">
-          <span>Daily Expenses</span>
-          <ArrowRight size={18} aria-hidden />
-        </Link>
-        <Link className="quick-action-card" to="/inventory">
-          <span>Stock Check</span>
-          <ArrowRight size={18} aria-hidden />
-        </Link>
-      </div>
     </div>
   );
 }

@@ -141,15 +141,17 @@ export function attachExpenseRoutes(
   router.get("/:id/expenses", async (req, res) => {
     const query = listQuerySchema.parse(req.query);
     const businessId = res.locals.member.businessId as string;
+    const actorId = res.locals.userId as string;
     const role = res.locals.member.role as Role;
 
     const where: Prisma.ExpenseWhereInput = { businessId };
     if (query.category) where.category = query.category;
 
     if (role === "EMPLOYEE") {
-      // Staff can only view the current business day (IST).
+      // Staff can only view their own entries from the current business day (IST).
       const start = istDayStart();
       const end = new Date(start.getTime() + 86400000);
+      where.createdByUserId = actorId;
       where.incurredAt = { gte: start, lt: end };
     } else if (query.from || query.to) {
       const range: Prisma.DateTimeFilter = {};

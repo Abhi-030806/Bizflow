@@ -46,10 +46,75 @@ export function formatPaise(paise: bigint): string {
   return `${neg ? "-" : ""}₹${formatIndianInteger(rupees.toString())}.${cents}`;
 }
 
+export function formatPaiseCompact(paise: bigint): string {
+  if (paise === 0n) return "₹0";
+  const neg = paise < 0n;
+  const abs = neg ? -paise : paise;
+  const rupees = abs / 100n;
+  const rem = abs % 100n;
+  const intStr = formatIndianInteger(rupees.toString());
+  if (rem === 0n) return `${neg ? "-" : ""}₹${intStr}`;
+  return `${neg ? "-" : ""}₹${intStr}.${String(rem).padStart(2, "0")}`;
+}
+
+export function formatInrCompact(raw: string | null | undefined): string {
+  if (!raw) return "—";
+  const s = raw.trim();
+  const paise = parseSignedScaled(s, 2);
+  if (paise === null) return raw;
+  return formatPaiseCompact(paise);
+}
+
+export function formatProductName(
+  brand: string | null | undefined,
+  name: string,
+): string {
+  const cleanName = name.trim();
+  const cleanBrand = brand?.trim() ?? "";
+  if (!cleanBrand) return cleanName;
+  if (cleanName.toLowerCase().startsWith(cleanBrand.toLowerCase())) {
+    return cleanName;
+  }
+  return `${cleanBrand} ${cleanName}`;
+}
+
+export function isZeroGst(gstRatePct: string | null | undefined): boolean {
+  if (!gstRatePct) return true;
+  const n = Number(gstRatePct);
+  return !Number.isFinite(n) || n === 0;
+}
+
+export function gstBadgeInfo(
+  gstRatePct: string | null | undefined,
+  priceIsTaxInclusive: boolean,
+): { text: string; cls: string } {
+  if (isZeroGst(gstRatePct)) return { text: "No GST", cls: "status-muted" };
+  return priceIsTaxInclusive
+    ? { text: "Incl. GST", cls: "tax-incl" }
+    : { text: "+GST", cls: "tax-excl" };
+}
+
+export function pluralize(
+  count: number,
+  singular: string,
+  plural = `${singular}s`,
+): string {
+  return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
+}
+
+function parseSignedScaled(raw: string, decimals: number): bigint | null {
+  const s = raw.trim();
+  const neg = s.startsWith("-");
+  const abs = neg ? s.slice(1) : s;
+  const parsed = parseScaled(abs, decimals);
+  if (parsed === null) return null;
+  return neg ? -parsed : parsed;
+}
+
 export function formatInrString(raw: string | null | undefined): string {
   if (!raw) return "—";
   const s = raw.trim();
-  const paise = parseScaled(s, 2);
+  const paise = parseSignedScaled(s, 2);
   if (paise === null) return raw;
   return formatPaise(paise);
 }
@@ -111,6 +176,10 @@ export function computeGstPreview(
 
 export function parsePaise(raw: string): bigint | null {
   return parseScaled(raw, 2);
+}
+
+export function parseSignedPaise(raw: string): bigint | null {
+  return parseSignedScaled(raw, 2);
 }
 
 export function parseQtyMillis(raw: string): bigint | null {

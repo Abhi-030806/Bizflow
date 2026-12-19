@@ -1525,7 +1525,7 @@ export interface DashboardOperationsResponse {
 export interface StaffHomeResponse {
   myBillsTodayCount: number;
   myBilledTodayTotal: string;
-  lowStockCount: number;
+  myExpensesTodayTotal: string;
 }
 
 export function getCashFlow(
@@ -1538,6 +1538,22 @@ export function getCashFlow(
   const qs = sp.toString();
   return apiFetch<CashFlowResponse>(
     `/api/v1/businesses/${businessId}/accounting/cash-flow${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export function getAccountingRatios(
+  businessId: string,
+  params: { from?: string; to?: string } = {},
+) {
+  const sp = new URLSearchParams();
+  if (params.from) sp.set("from", params.from);
+  if (params.to) sp.set("to", params.to);
+  const qs = sp.toString();
+  return apiFetch<{
+    range: { from: string; to: string; daysInPeriod: number };
+    ratios: DashboardHomeResponse["ratios"];
+  }>(
+    `/api/v1/businesses/${businessId}/accounting/ratios${qs ? `?${qs}` : ""}`,
   );
 }
 
