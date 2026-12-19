@@ -435,17 +435,14 @@ export default function Customers({
 
   return (
     <div className="stack">
-      <section aria-labelledby="customers-heading">
+      <section aria-label="Customers and Udhaar">
         <div className="row flex-wrap mb-4">
-          <div>
-            <h2 id="customers-heading">Customers &amp; Udhaar</h2>
-            <small>
-              {businessName} · Total Pending:{" "}
-              <strong>
-                {formatInrString(listQuery.data?.summary.totalPending ?? "0.00")}
-              </strong>
-            </small>
-          </div>
+          <small>
+            Total Pending:{" "}
+            <strong>
+              {formatInrString(listQuery.data?.summary.totalPending ?? "0.00")}
+            </strong>
+          </small>
           <button
             type="button"
             className="btn btn-primary"

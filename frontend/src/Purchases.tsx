@@ -278,8 +278,8 @@ function RecordPurchaseModal({
         </div>
 
         <p className="helper-note mb-3">
-          Adding stock goes into Inventory (Asset). Cost moves to Expense (COGS)
-          automatically when items sell.
+          Stock you buy shows up in Inventory. Its cost counts against profit
+          when sold.
         </p>
 
         <form className="auth-form" onSubmit={submit}>
@@ -1009,7 +1009,6 @@ function PurchaseDetailDrawer({
 
 export default function Purchases({
   businessId,
-  businessName,
   initialTab = "BILLS",
 }: {
   businessId: string;
@@ -1091,10 +1090,7 @@ export default function Purchases({
   return (
     <div className="stack">
       <div className="row flex-wrap">
-        <div>
-          <h2>Purchases &amp; Suppliers</h2>
-          <small>{businessName} · Stock purchases &amp; payables</small>
-        </div>
+        <small>Stock purchases &amp; supplier dues</small>
         {tab === "BILLS" ? (
           <button
             type="button"
@@ -1144,8 +1140,8 @@ export default function Purchases({
       {tab === "BILLS" && (
         <section>
           <p className="helper-note mb-3">
-            Adding stock goes into Inventory (Asset). Cost moves to Expense
-            (COGS) automatically when items sell.
+            Stock you buy shows up in Inventory. Its cost counts against profit
+            when sold.
           </p>
           <div className="inv-toolbar mb-3">
             <div className="search-bar">
@@ -1174,6 +1170,7 @@ export default function Purchases({
                     <th>Supplier</th>
                     <th>Total</th>
                     <th>Status</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -1203,6 +1200,18 @@ export default function Purchases({
                         <span className={STATUS_BADGE[p.paymentStatus].cls}>
                           {STATUS_BADGE[p.paymentStatus].label}
                         </span>
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedPurchaseId(p.id);
+                          }}
+                        >
+                          {p.paymentStatus === "PAID" ? "View" : "Pay due"}
+                        </button>
                       </td>
                     </tr>
                   ))}

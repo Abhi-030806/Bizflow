@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
+  Navigate,
   Routes,
   Route,
   useNavigate,
@@ -14,31 +15,26 @@ import {
   Receipt,
   Package,
   Users,
-  Truck,
   ShoppingBag,
   BookOpen,
-  Wallet,
-  ChartColumn,
-  Sparkles,
-  Settings,
   LogOut,
   PanelLeft,
   Menu,
+  Settings,
   X,
-  Search,
-  Bell,
   UserCog,
   type LucideIcon,
 } from "lucide-react";
-import { OwnerHome, ManagerHome, StaffHome } from "./Home";
+import { OwnerHome, ManagerHome } from "./Home";
 import TeamStaff from "./TeamStaff";
 import Inventory from "./Inventory";
 import Billing from "./Billing";
 import Customers from "./Customers";
-import Expenses from "./Expenses";
 import Invoices from "./Invoices";
 import Purchases from "./Purchases";
 import Books from "./Books";
+import CashClose from "./CashClose";
+import ShopSettings from "./ShopSettings";
 import { CreateShopScreen, LoginScreen, RegisterScreen } from "./AuthScreens";
 import {
   errorMessage,
@@ -51,32 +47,22 @@ import {
 type NavEntry = readonly [path: string, label: string, icon: LucideIcon];
 
 const ownerLinks: NavEntry[] = [
-  ["", "Dashboard", LayoutDashboard],
-  ["sales", "Sales & Billing", Receipt],
+  ["", "Home", LayoutDashboard],
+  ["sales", "Billing", Receipt],
   ["invoices", "Invoices", Receipt],
   ["inventory", "Inventory", Package],
-  ["customers", "Customers", Users],
-  ["suppliers", "Suppliers", Truck],
   ["purchases", "Purchases", ShoppingBag],
+  ["customers", "Customers", Users],
   ["books", "Books", BookOpen],
-  ["expenses", "Expenses", Wallet],
-  ["analytics", "Analytics", ChartColumn],
-  ["insights", "Smart Insights", Sparkles],
-  ["team", "Team & Staff", UserCog],
-  ["settings", "Settings", Settings],
+  ["team", "Team", UserCog],
 ];
 
-const managerLinks: NavEntry[] = ownerLinks.filter(
-  ([path]) => path !== "settings" && path !== "books",
-);
+const managerLinks: NavEntry[] = ownerLinks.filter(([path]) => path !== "books");
 
 const employeeLinks: NavEntry[] = [
-  ["", "Home", LayoutDashboard],
   ["billing", "Billing", Receipt],
   ["invoices", "My Bills Today", Receipt],
   ["inventory", "Stock Check", Package],
-  ["expenses", "Daily Expenses", Wallet],
-  ["customers", "Customers", Users],
 ];
 
 function navForRole(role: Role): NavEntry[] {
@@ -94,8 +80,20 @@ function initials(name: string) {
     .join("") || "BF";
 }
 
-function firstName(name: string) {
-  return name.trim().split(/\s+/)[0] || name;
+function pageTitleForPath(pathname: string, role: Role): string {
+  if (pathname === "/billing" || pathname === "/sales") return "Billing";
+  if (pathname === "/invoices")
+    return role === "EMPLOYEE" ? "My Bills Today" : "Invoices";
+  if (pathname === "/inventory")
+    return role === "EMPLOYEE" ? "Stock Check" : "Inventory";
+  if (pathname === "/purchases" || pathname === "/suppliers")
+    return "Purchases";
+  if (pathname === "/customers") return "Customers";
+  if (pathname === "/books") return "Books";
+  if (pathname === "/cash-close") return "Day Close";
+  if (pathname === "/team") return "Team";
+  if (pathname === "/settings") return "Settings";
+  return role === "MANAGER" ? "Operations" : "Home";
 }
 
 function Sidebar({
@@ -139,16 +137,6 @@ function Sidebar({
           </NavLink>
         ))}
       </nav>
-      {role !== "EMPLOYEE" && (
-        <section className="promo">
-          <Sparkles />
-          <h2>Smart Business Insights</h2>
-          <p>Spot trends in your shop.</p>
-          <Link onClick={close} to="/insights">
-            Explore Insights
-          </Link>
-        </section>
-      )}
       <button
         type="button"
         className="logout-btn"
@@ -188,7 +176,6 @@ function PlaceholderPage({
 
 export default function App() {
   const drawer = useRef<HTMLDialogElement>(null);
-  const [query, search] = useState("");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checking, setChecking] = useState(true);
   const [sessionError, setSessionError] = useState("");
@@ -247,7 +234,6 @@ export default function App() {
     queryClient.clear();
     setUser(null);
     setSelectedShopId("");
-    search("");
     navigate("/login", { replace: true });
   }, [navigate, queryClient]);
 
@@ -355,79 +341,54 @@ export default function App() {
           </button>
           <h1>
             <small>
-              {isEmployee ? "Staff workspace ·" : "Welcome back,"}{" "}
+              {isEmployee ? "Staff workspace · " : ""}
               {activeShop.name}
             </small>
-            {firstName(user.name)}
+            {pageTitleForPath(location.pathname, role)}
           </h1>
-          {user.businesses.length > 1 && (
-            <select
-              aria-label="Active shop"
-              value={activeShop.id}
-              onChange={(e) => setSelectedShopId(e.target.value)}
-            >
-              {user.businesses.map((shop) => (
-                <option key={shop.id} value={shop.id}>
-                  {shop.name} ({shop.role})
-                </option>
-              ))}
-            </select>
-          )}
-          {!isEmployee && (
-            <>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  document.getElementById("transactions")?.scrollIntoView();
-                }}
+          <div className="header-actions">
+            {user.businesses.length > 1 && (
+              <select
+                aria-label="Active shop"
+                value={activeShop.id}
+                onChange={(e) => setSelectedShopId(e.target.value)}
               >
-                <Search size={17} />
-                <input
-                  type="search"
-                  aria-label="Search transactions"
-                  placeholder="Search transactions…"
-                  maxLength={100}
-                  value={query}
-                  onChange={(e) => {
-                    search(e.target.value);
-                    if (location.pathname !== "/") navigate("/");
-                  }}
-                />
-              </form>
-              <details>
-                <summary aria-label="Notifications">
-                  <Bell size={20} />
-                </summary>
-                <section>
-                  Check live low-stock alerts on Home.
-                  <br />
-                  <Link to="/inventory">View inventory ↗</Link>
-                </section>
-              </details>
-            </>
-          )}
-          <span className="avatar" title={`${user.name} (${role})`}>
-            {initials(user.name)}
-          </span>
+                {user.businesses.map((shop) => (
+                  <option key={shop.id} value={shop.id}>
+                    {shop.name} ({shop.role})
+                  </option>
+                ))}
+              </select>
+            )}
+            {role === "OWNER" && (
+              <Link
+                to="/settings"
+                className="header-icon-link"
+                aria-label="Shop & Receipt Settings"
+                title="Shop & Receipt Settings"
+              >
+                <Settings size={16} aria-hidden />
+              </Link>
+            )}
+            <span className="avatar" title={`${user.name} (${role})`}>
+              {initials(user.name)}
+            </span>
+          </div>
         </header>
 
         {isEmployee ? (
           <Routes>
-            <Route
-              path="/"
-              element={
-                <StaffHome
-                  businessId={activeShop.id}
-                  businessName={activeShop.name}
-                />
-              }
-            />
+            <Route path="/" element={<Navigate to="/billing" replace />} />
+            <Route path="/home" element={<Navigate to="/billing" replace />} />
+            <Route path="/cash-close" element={<Navigate to="/billing" replace />} />
             <Route
               path="/billing"
               element={
                 <Billing
                   businessId={activeShop.id}
                   businessName={activeShop.name}
+                  role={role}
+                  userId={user.id}
                 />
               }
             />
@@ -453,13 +414,7 @@ export default function App() {
             />
             <Route
               path="/expenses"
-              element={
-                <Expenses
-                  businessId={activeShop.id}
-                  businessName={activeShop.name}
-                  role={role}
-                />
-              }
+              element={<Navigate to="/invoices?addExpense=1" replace />}
             />
             <Route
               path="/customers"
@@ -506,6 +461,8 @@ export default function App() {
                 <Billing
                   businessId={activeShop.id}
                   businessName={activeShop.name}
+                  role={role}
+                  userId={user.id}
                 />
               }
             />
@@ -521,12 +478,12 @@ export default function App() {
             />
             <Route
               path="/expenses"
+              element={<Navigate to="/?addExpense=1" replace />}
+            />
+            <Route
+              path="/cash-close"
               element={
-                <Expenses
-                  businessId={activeShop.id}
-                  businessName={activeShop.name}
-                  role={role}
-                />
+                <CashClose businessId={activeShop.id} role={role} />
               }
             />
             <Route
@@ -588,6 +545,12 @@ export default function App() {
                     businessName={activeShop.name}
                   />
                 }
+              />
+            )}
+            {role === "OWNER" && (
+              <Route
+                path="/settings"
+                element={<ShopSettings businessId={activeShop.id} />}
               />
             )}
             {managementLinks.map(([path, label]) => (

@@ -1,28 +1,55 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Printer, Search, X } from "lucide-react";
+import { Download, Plus, Printer, Search, X } from "lucide-react";
 import {
   collectBillPayment,
+  dismissBillActionRequest,
   errorMessage,
   getBill,
   getInvoiceSummaryByStaff,
   getInvoiceSummaryByTime,
+  getStaffHome,
   invoiceExportUrl,
   listBills,
+  listCreditNotes,
   listMembers,
   type BillDetail,
   type BillPaymentStatus,
+  type BillStatus,
+  type CreditNoteDetail,
   type ExpenseMethod,
   type PaymentMethod,
   type Role,
 } from "./api";
-import { formatGstRate, formatInrString, formatPaise, formatQty, parsePaise } from "./gst";
+import {
+  formatGstRate,
+  formatInrCompact,
+  formatInrString,
+  formatPaise,
+  formatQty,
+  parsePaise,
+} from "./gst";
 import { ReceiptModal } from "./Billing";
+import { QuickExpenseForm, RecentExpensesList } from "./InlineExpenses";
+import {
+  AskToCancelModal,
+  CreditNotePrintModal,
+  RETURN_REASON_LABEL,
+  ReturnBillModal,
+  VoidBillModal,
+} from "./ReturnModals";
 
 const STATUS_BADGE: Record<BillPaymentStatus, { label: string; cls: string }> = {
   PAID: { label: "Paid", cls: "Paid" },
   PARTIAL: { label: "Partial", cls: "Pending" },
   DUE: { label: "Due", cls: "Credit" },
+};
+
+const BILL_STATUS_BADGE: Partial<Record<BillStatus, { label: string; cls: string }>> = {
+  VOIDED: { label: "Voided", cls: "pill-loss" },
+  PARTIALLY_RETURNED: { label: "Part Return", cls: "pill-warn" },
+  RETURNED: { label: "Returned", cls: "status-muted tax-badge" },
 };
 
 const METHOD_SHORT: Record<PaymentMethod, string> = {
@@ -31,6 +58,7 @@ const METHOD_SHORT: Record<PaymentMethod, string> = {
   DEBIT_CARD: "Debit",
   CREDIT_CARD: "Credit",
   UDHAAR: "Udhaar",
+  STORE_CREDIT: "Store Credit",
 };
 
 const COLLECT_METHODS: Array<[ExpenseMethod, string]> = [
@@ -47,7 +75,7 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 
 type PresetRange = "TODAY" | "YESTERDAY" | "WEEK" | "MONTH" | "CUSTOM";
-type ActiveTab = "ALL" | "STAFF" | "TIME";
+type ActiveTab = "ALL" | "STAFF" | "TIME" | "CREDIT_NOTES";
 type GroupBy = "day" | "week" | "month" | "slot";
 
 function istDateString(offsetDays = 0) {
@@ -84,6 +112,9 @@ function InvoiceDetailDrawer({
   onClose,
   onPrint,
   onCollected,
+  onOpenVoid,
+  onOpenReturn,
+  onOpenAskCancel,
 }: {
   businessId: string;
   billId: string;
@@ -91,6 +122,9 @@ function InvoiceDetailDrawer({
   onClose: () => void;
   onPrint: (bill: BillDetail) => void;
   onCollected: (msg: string) => Promise<void>;
+  onOpenVoid: (bill: BillDetail) => void;
+  onOpenReturn: (bill: BillDetail) => void;
+  onOpenAskCancel: (bill: BillDetail) => void;
 }) {
   const queryClient = useQueryClient();
   const [collectOpen, setCollectOpen] = useState(false);
@@ -301,7 +335,7 @@ function InvoiceDetailDrawer({
               </div>
             </div>
 
-            <div className="modal-actions">
+            <div className="modal-actions flex-wrap">
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -309,7 +343,39 @@ function InvoiceDetailDrawer({
               >
                 <Printer size={15} aria-hidden /> Print Receipt
               </button>
-              {duePaise > 0n && bill.customer && (
+              {isManager && bill.status === "COMPLETED" && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onOpenVoid(bill)}
+                >
+                  Void Bill
+                </button>
+              )}
+              {isManager &&
+                (bill.status === "COMPLETED" ||
+                  bill.status === "PARTIALLY_RETURNED") && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => onOpenReturn(bill)}
+                  >
+                    Return / Exchange
+                  </button>
+                )}
+              {!isManager &&
+                (bill.status === "COMPLETED" ||
+                  bill.status === "PARTIALLY_RETURNED") &&
+                !bill.pendingRequest && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => onOpenAskCancel(bill)}
+                  >
+                    Ask to cancel
+                  </button>
+                )}
+              {duePaise > 0n && bill.customer && bill.status !== "VOIDED" && (
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -323,6 +389,49 @@ function InvoiceDetailDrawer({
                 </button>
               )}
             </div>
+
+            {bill.pendingRequest && (
+              <div className="helper-note-amber row flex-wrap mt-2">
+                <span>
+                  Cancel requested ({RETURN_REASON_LABEL[bill.pendingRequest.reason]})
+                  {bill.pendingRequest.note ? ` · ${bill.pendingRequest.note}` : ""}
+                </span>
+                {isManager && (
+                  <button
+                    type="button"
+                    className="chip chip-sm"
+                    onClick={async () => {
+                      await dismissBillActionRequest(businessId, bill.pendingRequest!.id);
+                      await onCollected("Cancel request dismissed.");
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
+            )}
+
+            {bill.creditNotes && bill.creditNotes.length > 0 && (
+              <div className="mt-2">
+                <h3 className="pos-title mb-2">Credit Notes</h3>
+                <div className="timeline">
+                  {bill.creditNotes.map((cn) => (
+                    <div key={cn.id} className="timeline-row">
+                      <div>
+                        <strong>{cn.creditNoteNumber}</strong>
+                        <div className="meta-line">
+                          {cn.type === "VOID" ? "Void" : "Return"} ·{" "}
+                          {RETURN_REASON_LABEL[cn.reason]}
+                        </div>
+                      </div>
+                      <strong className="text-err">
+                        -{formatInrCompact(cn.grandTotal)}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {collectOpen && (
               <form
@@ -386,7 +495,6 @@ function InvoiceDetailDrawer({
 
 export default function Invoices({
   businessId,
-  businessName,
   role,
 }: {
   businessId: string;
@@ -394,7 +502,9 @@ export default function Invoices({
   role: Role;
 }) {
   const isManager = role !== "EMPLOYEE";
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
 
   const [tab, setTab] = useState<ActiveTab>("ALL");
   const [preset, setPreset] = useState<PresetRange>("TODAY");
@@ -407,10 +517,25 @@ export default function Invoices({
   const [methodFilter, setMethodFilter] = useState<"" | PaymentMethod>("");
   const [staffFilter, setStaffFilter] = useState("");
   const [groupBy, setGroupBy] = useState<GroupBy>("day");
+  const [staffExpenseOpen, setStaffExpenseOpen] = useState(
+    () => searchParams.get("addExpense") === "1",
+  );
+  const [staffExpensesListOpen, setStaffExpensesListOpen] = useState(false);
+  const [staffToast, setStaffToast] = useState("");
 
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
   const [receiptBill, setReceiptBill] = useState<BillDetail | null>(null);
+  const [voidTarget, setVoidTarget] = useState<BillDetail | null>(null);
+  const [returnTarget, setReturnTarget] = useState<BillDetail | null>(null);
+  const [askCancelTarget, setAskCancelTarget] = useState<BillDetail | null>(null);
+  const [printCreditNote, setPrintCreditNote] = useState<CreditNoteDetail | null>(null);
   const [notice, setNotice] = useState("");
+
+  const creditNotesQuery = useQuery({
+    queryKey: ["credit-notes", businessId, debouncedQ],
+    queryFn: () => listCreditNotes(businessId, debouncedQ || undefined),
+    enabled: isManager && tab === "CREDIT_NOTES",
+  });
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(searchText.trim()), 180);
@@ -457,6 +582,12 @@ export default function Invoices({
     queryKey: ["members", businessId],
     queryFn: () => listMembers(businessId, 1, 100),
     enabled: isManager,
+  });
+
+  const staffHomeQuery = useQuery({
+    queryKey: ["staff-home", businessId],
+    queryFn: () => getStaffHome(businessId),
+    enabled: !isManager,
   });
 
   const byStaffQuery = useQuery({
@@ -524,13 +655,9 @@ export default function Invoices({
   return (
     <div className="stack">
       <div className="row flex-wrap">
-        <div>
-          <h2>{isManager ? "Invoices" : "My Bills Today"}</h2>
-          <small>
-            {businessName} ·{" "}
-            {isManager ? "Collection tracking (IST)" : "Today’s bills you created"}
-          </small>
-        </div>
+        <small>
+          {isManager ? "Collection tracking (IST)" : "Today’s bills you created"}
+        </small>
         {isManager && (
           <a className="btn btn-secondary btn-sm" href={exportHref} download>
             <Download size={14} aria-hidden /> Export CSV
@@ -588,6 +715,7 @@ export default function Invoices({
               ["ALL", "All Invoices"],
               ["STAFF", "By Staff"],
               ["TIME", "By Time"],
+              ["CREDIT_NOTES", "Credit Notes"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -612,30 +740,57 @@ export default function Invoices({
 
       {(!isManager || tab === "ALL") && (
         <section>
-          <div className="summary-strip mb-4" aria-live="polite">
-            <span>
-              Bills <strong>{summary.billCount}</strong>
-            </span>
-            <span>
-              Total Billed <strong>{formatInrString(summary.totalBilled)}</strong>
-            </span>
-            <span>
-              Collected{" "}
-              <strong className="text-ok">
-                {formatInrString(summary.totalCollected)}
-              </strong>
-            </span>
-            <span>
-              Still Due{" "}
-              <strong
-                className={
-                  (parsePaise(summary.totalDue) ?? 0n) > 0n ? "text-err" : ""
-                }
-              >
-                {formatInrString(summary.totalDue)}
-              </strong>
-            </span>
-          </div>
+          {isManager ? (
+            <div className="summary-strip mb-4" aria-live="polite">
+              <span>
+                Bills <strong>{summary.billCount}</strong>
+              </span>
+              <span>
+                Total Billed <strong>{formatInrString(summary.totalBilled)}</strong>
+              </span>
+              <span>
+                Collected{" "}
+                <strong className="text-ok">
+                  {formatInrString(summary.totalCollected)}
+                </strong>
+              </span>
+              <span>
+                Still Due{" "}
+                <strong
+                  className={
+                    (parsePaise(summary.totalDue) ?? 0n) > 0n ? "text-err" : ""
+                  }
+                >
+                  {formatInrString(summary.totalDue)}
+                </strong>
+              </span>
+            </div>
+          ) : (
+            <div className="home-grid-3 mb-4" aria-live="polite">
+              <div className="balance-card">
+                <small>My Total Billing Today</small>
+                <strong>
+                  {formatInrString(
+                    staffHomeQuery.data?.myBilledTodayTotal ?? summary.totalBilled,
+                  )}
+                </strong>
+              </div>
+              <div className="balance-card">
+                <small>Bills Made Today</small>
+                <strong>
+                  {staffHomeQuery.data?.myBillsTodayCount ?? summary.billCount}
+                </strong>
+              </div>
+              {(parsePaise(staffHomeQuery.data?.myExpensesTodayTotal ?? "0.00") ?? 0n) > 0n && (
+                <div className="balance-card">
+                  <small>My Expenses Today</small>
+                  <strong>
+                    {formatInrString(staffHomeQuery.data!.myExpensesTodayTotal)}
+                  </strong>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="inv-toolbar mb-3">
             <div className="search-bar">
@@ -643,7 +798,11 @@ export default function Invoices({
               <input
                 type="search"
                 aria-label="Search invoices"
-                placeholder="Bill #, customer, phone, staff…"
+                placeholder={
+                  isManager
+                    ? "Bill #, customer, phone, staff…"
+                    : "Bill #, customer, phone…"
+                }
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
@@ -702,7 +861,7 @@ export default function Invoices({
                 <thead>
                   <tr>
                     <th>Bill # &amp; Time</th>
-                    <th>Billed By</th>
+                    {isManager && <th>Billed By</th>}
                     <th>Billed To</th>
                     <th>Amount</th>
                     <th>Mode</th>
@@ -722,12 +881,14 @@ export default function Invoices({
                           {formatIstDateTime(b.createdAt)}
                         </div>
                       </td>
-                      <td>
-                        {b.billedBy.name}
-                        <div className="meta-line">
-                          {ROLE_LABEL[b.billedBy.role]}
-                        </div>
-                      </td>
+                      {isManager && (
+                        <td>
+                          {b.billedBy.name}
+                          <div className="meta-line">
+                            {ROLE_LABEL[b.billedBy.role]}
+                          </div>
+                        </td>
+                      )}
                       <td>{b.customer?.name ?? "Walk-in"}</td>
                       <td>
                         <strong>{formatInrString(b.grandTotal)}</strong>
@@ -742,9 +903,20 @@ export default function Invoices({
                         {b.paymentMethods.map((m) => METHOD_SHORT[m]).join(" + ")}
                       </td>
                       <td>
-                        <span className={STATUS_BADGE[b.paymentStatus].cls}>
-                          {STATUS_BADGE[b.paymentStatus].label}
-                        </span>
+                        <div className="row" style={{ gap: 6, justifyContent: "flex-start", flexWrap: "wrap" }}>
+                          {BILL_STATUS_BADGE[b.status] ? (
+                            <span className={BILL_STATUS_BADGE[b.status]!.cls}>
+                              {BILL_STATUS_BADGE[b.status]!.label}
+                            </span>
+                          ) : (
+                            <span className={STATUS_BADGE[b.paymentStatus].cls}>
+                              {STATUS_BADGE[b.paymentStatus].label}
+                            </span>
+                          )}
+                          {b.pendingRequest && (
+                            <span className="pill-warn">Cancel requested</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -930,6 +1102,118 @@ export default function Invoices({
         </section>
       )}
 
+      {!isManager && (
+        <section className="collapse-card" aria-labelledby="staff-expenses-heading">
+          <div className="collapse-bar">
+            <h3 id="staff-expenses-heading" className="pos-title">
+              My Expenses Today
+            </h3>
+            {!staffExpenseOpen && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setStaffExpenseOpen(true)}
+              >
+                <Plus size={14} aria-hidden /> Add Small Expense
+              </button>
+            )}
+          </div>
+          {staffToast && (
+            <div className="toast-banner mt-3" role="status">
+              <span>{staffToast}</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setStaffToast("")}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          {staffExpenseOpen && (
+            <div className="mt-3">
+              <QuickExpenseForm
+                businessId={businessId}
+                role="EMPLOYEE"
+                heading="Add Small Expense"
+                submitLabel="Save Expense"
+                onSaved={(amt) => {
+                  setStaffExpenseOpen(false);
+                  setStaffToast(`₹${amt.replace(/\.00$/, "")} expense saved.`);
+                }}
+                onCancel={() => setStaffExpenseOpen(false)}
+              />
+            </div>
+          )}
+          <div className="mt-3">
+            <button
+              type="button"
+              className="summary-toggle-btn"
+              aria-expanded={staffExpensesListOpen}
+              onClick={() => setStaffExpensesListOpen(!staffExpensesListOpen)}
+            >
+              {staffExpensesListOpen
+                ? "Hide my logged expenses today"
+                : "Show my logged expenses today"}
+            </button>
+            {staffExpensesListOpen && (
+              <div className="mt-3">
+                <RecentExpensesList
+                  businessId={businessId}
+                  role="EMPLOYEE"
+                  title=""
+                />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {isManager && tab === "CREDIT_NOTES" && (
+        <section aria-labelledby="credit-notes-heading">
+          <h3 id="credit-notes-heading" className="pos-title mb-3">
+            Credit Notes
+          </h3>
+          {creditNotesQuery.isLoading ? (
+            <p>Loading credit notes…</p>
+          ) : creditNotesQuery.isError ? (
+            <p className="alert alert-error">Could not load credit notes.</p>
+          ) : !creditNotesQuery.data?.length ? (
+            <p className="empty-box">No credit notes issued yet.</p>
+          ) : (
+            <div className="timeline">
+              {creditNotesQuery.data.map((cn) => (
+                <div key={cn.id} className="timeline-row">
+                  <div>
+                    <strong>{cn.creditNoteNumber}</strong>{" "}
+                    <span className={cn.type === "VOID" ? "pill-loss" : "pill-warn"}>
+                      {cn.type === "VOID" ? "Void" : "Return"}
+                    </span>
+                    <div className="meta-line">
+                      Ref: {cn.originalInvoiceNumber} ·{" "}
+                      {RETURN_REASON_LABEL[cn.reason]}
+                      {cn.customer ? ` · ${cn.customer.name}` : ""}
+                    </div>
+                  </div>
+                  <div className="row" style={{ gap: 8 }}>
+                    <strong className="text-err">
+                      -{formatInrCompact(cn.grandTotal)}
+                    </strong>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setPrintCreditNote(cn)}
+                    >
+                      <Printer size={13} aria-hidden /> Print
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {selectedBillId && (
         <InvoiceDetailDrawer
           businessId={businessId}
@@ -938,6 +1222,74 @@ export default function Invoices({
           onClose={() => setSelectedBillId(null)}
           onPrint={(bill) => setReceiptBill(bill)}
           onCollected={refreshAll}
+          onOpenVoid={(bill) => setVoidTarget(bill)}
+          onOpenReturn={(bill) => setReturnTarget(bill)}
+          onOpenAskCancel={(bill) => setAskCancelTarget(bill)}
+        />
+      )}
+
+      {voidTarget && (
+        <VoidBillModal
+          businessId={businessId}
+          bill={voidTarget}
+          onClose={() => setVoidTarget(null)}
+          onDone={async (cn) => {
+            setVoidTarget(null);
+            setSelectedBillId(null);
+            setPrintCreditNote(cn);
+            await Promise.all([
+              refreshAll(`Voided ${cn.originalInvoiceNumber}. Credit Note ${cn.creditNoteNumber} issued.`),
+              queryClient.invalidateQueries({ queryKey: ["credit-notes", businessId] }),
+              queryClient.invalidateQueries({ queryKey: ["dashboard-home", businessId] }),
+              queryClient.invalidateQueries({ queryKey: ["dashboard-ops", businessId] }),
+              queryClient.invalidateQueries({ queryKey: ["products", businessId] }),
+            ]);
+          }}
+        />
+      )}
+
+      {returnTarget && (
+        <ReturnBillModal
+          businessId={businessId}
+          bill={returnTarget}
+          onClose={() => setReturnTarget(null)}
+          onDone={async (cn, exchangeCustomerId) => {
+            setReturnTarget(null);
+            setSelectedBillId(null);
+            await Promise.all([
+              refreshAll(`Return saved. Credit Note ${cn.creditNoteNumber} issued.`),
+              queryClient.invalidateQueries({ queryKey: ["credit-notes", businessId] }),
+              queryClient.invalidateQueries({ queryKey: ["dashboard-home", businessId] }),
+              queryClient.invalidateQueries({ queryKey: ["dashboard-ops", businessId] }),
+              queryClient.invalidateQueries({ queryKey: ["products", businessId] }),
+              queryClient.invalidateQueries({ queryKey: ["customers", businessId] }),
+            ]);
+            if (exchangeCustomerId) {
+              navigate(`/sales?exchangeCustomerId=${exchangeCustomerId}`);
+            } else {
+              setPrintCreditNote(cn);
+            }
+          }}
+        />
+      )}
+
+      {askCancelTarget && (
+        <AskToCancelModal
+          businessId={businessId}
+          billId={askCancelTarget.id}
+          billNumber={askCancelTarget.billNumber}
+          onClose={() => setAskCancelTarget(null)}
+          onSent={async () => {
+            setAskCancelTarget(null);
+            await refreshAll("Cancel request sent to Manager/Owner.");
+          }}
+        />
+      )}
+
+      {printCreditNote && (
+        <CreditNotePrintModal
+          note={printCreditNote}
+          onClose={() => setPrintCreditNote(null)}
         />
       )}
 

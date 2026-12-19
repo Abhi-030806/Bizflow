@@ -60,10 +60,34 @@ it("shows login when logged out and routes staff to Billing workspace", async ()
       authed = true;
       return jsonResponse({ success: true, data: { userId: "u-staff" } });
     }
+    if (url.includes("/products")) {
+      return jsonResponse({ success: true, data: [] });
+    }
+    if (url.includes("/bills")) {
+      return jsonResponse({
+        success: true,
+        data: {
+          bills: [],
+          pagination: { page: 1, limit: 100, total: 0, totalPages: 1 },
+          summary: {
+            billCount: 0, totalBilled: "0.00", totalCollected: "0.00", totalDue: "0.00", totalGst: "0.00",
+          },
+        },
+      });
+    }
+    if (url.includes("/expenses")) {
+      return jsonResponse({
+        success: true,
+        data: {
+          expenses: [],
+          summary: { totalAmount: "0.00", cashTotal: "0.00", digitalTotal: "0.00", count: 0 },
+        },
+      });
+    }
     if (url.includes("/dashboard/staff-home")) {
       return jsonResponse({
         success: true,
-        data: { myBillsTodayCount: 2, myBilledTodayTotal: "450.00", lowStockCount: 1 },
+        data: { myBillsTodayCount: 2, myBilledTodayTotal: "450.00", myExpensesTodayTotal: "35.00" },
       });
     }
     throw new Error("Unexpected URL: " + url);
@@ -79,13 +103,28 @@ it("shows login when logged out and routes staff to Billing workspace", async ()
   });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-  expect(await screen.findByRole("heading", { name: "My Bills Today" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "New Bill" })).toBeTruthy();
-  expect(screen.getAllByRole("link", { name: "Daily Expenses" }).length).toBeGreaterThanOrEqual(1);
-  expect(screen.getAllByRole("link", { name: "Customers" }).length).toBeGreaterThanOrEqual(1);
-  expect(screen.queryByRole("link", { name: "Team & Staff" })).toBeNull();
+  // Staff lands directly on Billing with strictly 3 sidebar links.
+  expect(await screen.findByRole("heading", { name: /Billing$/i })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Billing" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "My Bills Today" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Stock Check" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Home" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Customers" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Expenses" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Daily Expenses" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Team" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-  expect(screen.queryByText("Total Sales")).toBeNull();
+  expect(screen.queryByText("Where Sales Went")).toBeNull();
+
+  // Navigate to My Bills Today -> sees own totals + inline Add Small Expense with petty categories only.
+  fireEvent.click(screen.getByRole("link", { name: "My Bills Today" }));
+  expect(await screen.findByText("My Total Billing Today")).toBeTruthy();
+  expect(await screen.findByText("₹450.00")).toBeTruthy();
+  expect(await screen.findAllByText("My Expenses Today")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Add Small Expense/i }));
+  expect(await screen.findByRole("option", { name: "Tea & Snacks" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "Staff Advance" })).toBeNull();
 });
 
 it("prompts a zero-business owner to create their first shop", async () => {
@@ -114,6 +153,15 @@ it("prompts a zero-business owner to create their first shop", async () => {
           { success: true, data: { id: "b-1", name: "Gupta Kirana" } },
           201,
         );
+      }
+      if (url.includes("/expenses")) {
+        return jsonResponse({
+          success: true,
+          data: {
+            expenses: [],
+            summary: { totalAmount: "0.00", cashTotal: "0.00", digitalTotal: "0.00", count: 0 },
+          },
+        });
       }
       if (url.includes("/dashboard/home")) {
         return jsonResponse({
@@ -184,8 +232,9 @@ it("prompts a zero-business owner to create their first shop", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Create shop" }));
 
-  expect(await screen.findByRole("link", { name: "Team & Staff" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Settings" })).toBeTruthy();
+  expect(await screen.findByRole("link", { name: "Team" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Books" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Expenses" })).toBeNull();
 });
 
 it("enforces Owner vs Manager controls in TeamStaff and calls PATCH", async () => {
@@ -220,6 +269,15 @@ it("enforces Owner vs Manager controls in TeamStaff and calls PATCH", async () =
         return jsonResponse({
           success: true,
           data: { id: "u-3", name: "Ravi", email: null, loginId: "ravi.staff", role: "EMPLOYEE", isActive: false },
+        });
+      }
+      if (url.includes("/expenses")) {
+        return jsonResponse({
+          success: true,
+          data: {
+            expenses: [],
+            summary: { totalAmount: "0.00", cashTotal: "0.00", digitalTotal: "0.00", count: 0 },
+          },
         });
       }
       if (url.includes("/dashboard/home")) {

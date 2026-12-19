@@ -292,9 +292,16 @@ it("reconciles direct-method cash flow, home P&L, all 16 ratios, zero-denominato
 
     // 5. Role security: MANAGER & EMPLOYEE restrictions.
     await get(`${shop}/accounting/cash-flow`, mgrCookie).expect(403);
+    await get(`${shop}/accounting/ratios`, mgrCookie).expect(403);
+    await get(`${shop}/accounting/ratios`, empCookie).expect(403);
     await get(`${shop}/dashboard/home`, mgrCookie).expect(403);
     await get(`${shop}/dashboard/home`, empCookie).expect(403);
     await get(`${shop}/dashboard/operations`, empCookie).expect(403);
+
+    const ratiosRes = (
+      await get(`${shop}/accounting/ratios?from=${today}&to=${today}`, ownerCookie).expect(200)
+    ).body.data;
+    expect(ratiosRes.ratios).toEqual(home.ratios);
 
     const ops = (await get(`${shop}/dashboard/operations?date=${today}`, mgrCookie).expect(200)).body.data;
     expect(ops.todayBilled).toBe("1000.00");
@@ -305,9 +312,28 @@ it("reconciles direct-method cash flow, home P&L, all 16 ratios, zero-denominato
     expect(ops).not.toHaveProperty("ratios");
 
     const staffHome = (await get(`${shop}/dashboard/staff-home`, empCookie).expect(200)).body.data;
-    expect(staffHome.myBillsTodayCount).toBe(1);
-    expect(staffHome.myBilledTodayTotal).toBe("1000.00");
+    // Employee logged ₹50 tea (kept) + ₹80 tea (voided) + ₹200 staff advance = ₹250 non-voided own expenses today.
+    expect(staffHome).toEqual({
+      myBillsTodayCount: 1,
+      myBilledTodayTotal: "1000.00",
+      myExpensesTodayTotal: "250.00",
+    });
     expect(staffHome).not.toHaveProperty("netProfit");
+    expect(staffHome).not.toHaveProperty("lowStockCount");
+    expect(staffHome).not.toHaveProperty("expectedDrawerCash");
+
+    // Verify EMPLOYEE GET /expenses excludes owner/manager entries.
+    await post(`${shop}/expenses`, ownerCookie)
+      .send({
+        clientRequestId: "dash-owner-exp",
+        amount: "999.00",
+        category: "UTILITIES",
+        paymentMethod: "CASH",
+      })
+      .expect(201);
+    const empExps = (await get(`${shop}/expenses`, empCookie).expect(200)).body.data;
+    expect(empExps.summary.totalAmount).toBe("250.00");
+    expect(empExps.expenses.every((e: { amount: string }) => e.amount !== "999.00")).toBe(true);
 
     // Check unused patch import kept intentional via settings route sanity check.
     await patch(`${shop}/accounting/settings`, ownerCookie)

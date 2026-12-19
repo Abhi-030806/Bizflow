@@ -1,8 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
+import { Plus, Info, X } from "lucide-react";
 import {
   errorMessage,
+  getAccountingRatios,
   getAccountingSettings,
   getBalanceSheet,
   getJournal,
@@ -12,11 +13,57 @@ import {
   updateAccountingSettings,
   type JournalSourceType,
   type ManualEntryInput,
+  type RatioMetric,
 } from "./api";
 import { formatInrString } from "./gst";
+import { CashCloseHistoryList } from "./CashClose";
 
-type BooksTab = "BALANCE_SHEET" | "PNL" | "TRIAL" | "JOURNAL";
-type RangePreset = "TODAY" | "WEEK" | "MONTH" | "CUSTOM";
+type BooksTab = "BALANCE_SHEET" | "PNL" | "RATIOS" | "DAY_CLOSE" | "TRIAL" | "JOURNAL";
+type RangePreset = "TODAY" | "WEEK" | "DAYS_30" | "MONTH" | "CUSTOM";
+
+const RATIO_STATUS_LABELS: Record<string, string> = {
+  NO_SALES: "No sales yet",
+  NO_LIABILITIES: "No dues",
+  NO_CREDIT_SALES: "No Udhaar sales",
+  NO_CREDIT_PURCHASES: "No credit buys",
+  NO_COGS: "No cost data",
+  NO_INVENTORY: "No stock value",
+  NO_GROSS_MARGIN: "Zero/neg. margin",
+  NO_BILLS: "No bills yet",
+  MISSING_COMPONENT: "Needs DSO/DIO/DPO",
+  INSUFFICIENT_HISTORY: "Needs 7+ days",
+};
+
+function formatRatioValue(metric: RatioMetric): string {
+  if (metric.value === null) return "—";
+  if (metric.unit === "pct") return `${metric.value}%`;
+  if (metric.unit === "days") return `${metric.value} d`;
+  if (metric.unit === "currency") return formatInrString(metric.value);
+  return `${metric.value}x`;
+}
+
+function ratioSubNote(
+  metric: RatioMetric,
+  key: string,
+  daysInPeriod: number,
+): string {
+  if (metric.value === null) {
+    return RATIO_STATUS_LABELS[metric.statusNote ?? ""] ?? "Not available";
+  }
+  const n = Number(metric.value);
+  if (key === "netProfitMarginPct" && Number.isFinite(n) && n < 0) return "Loss";
+  if (metric.usesFallback) return "Uses closing stock";
+  if (
+    (key === "dioDays" || key === "dsoDays" || key === "dpoDays" || key === "cashConversionCycleDays" || key === "inventoryTurnoverAnnualized") &&
+    daysInPeriod < 30
+  ) {
+    return "Short history (<30d)";
+  }
+  if ((key === "currentRatio" || key === "quickRatio") && Number.isFinite(n) && n > 10) {
+    return "High cash vs dues";
+  }
+  return "";
+}
 
 const PLAIN_ACCOUNT_NAMES: Record<string, string> = {
   "1010": "Cash in Hand",
@@ -47,6 +94,9 @@ const SOURCE_LABELS: Record<JournalSourceType, string> = {
   TRANSFER: "Transfer",
   TAX_PAYMENT: "GST Payment",
   REVERSAL: "Reversal",
+  SALES_RETURN: "Sales Return",
+  SALES_RETURN_COGS: "Return COGS",
+  CASH_CLOSE_VARIANCE: "Cash Variance",
 };
 
 function istDate(offsetDays = 0) {
@@ -338,7 +388,6 @@ function RecordEntryDrawer({
 
 export default function Books({
   businessId,
-  businessName,
 }: {
   businessId: string;
   businessName: string;
@@ -357,6 +406,7 @@ export default function Books({
   const { from, to } = useMemo(() => {
     if (preset === "TODAY") return { from: istDate(0), to: istDate(0) };
     if (preset === "WEEK") return { from: istDate(-6), to: istDate(0) };
+    if (preset === "DAYS_30") return { from: istDate(-29), to: istDate(0) };
     if (preset === "MONTH") return { from: istMonthStart(), to: istDate(0) };
     return { from: customFrom, to: customTo };
   }, [customFrom, customTo, preset]);
@@ -375,13 +425,19 @@ export default function Books({
   const pnlQuery = useQuery({
     queryKey: ["books", businessId, "pnl", from, to],
     queryFn: () => getProfitAndLoss(businessId, { from, to }),
-    enabled: tab === "PNL",
+    enabled: tab === "PNL" && Boolean(from && to && from <= to),
   });
 
   const tbQuery = useQuery({
     queryKey: ["books", businessId, "tb", asOf],
     queryFn: () => getTrialBalance(businessId, asOf),
     enabled: tab === "TRIAL",
+  });
+
+  const ratiosQuery = useQuery({
+    queryKey: ["books", businessId, "ratios", from, to],
+    queryFn: () => getAccountingRatios(businessId, { from, to }),
+    enabled: tab === "RATIOS" && Boolean(from && to && from <= to),
   });
 
   const journalQuery = useQuery({
@@ -392,7 +448,7 @@ export default function Books({
         to,
         sourceType: sourceFilter || undefined,
       }),
-    enabled: tab === "JOURNAL",
+    enabled: tab === "JOURNAL" && Boolean(from && to && from <= to),
   });
 
   const gstMutation = useMutation({
@@ -422,10 +478,7 @@ export default function Books({
   return (
     <div className="stack">
       <div className="row flex-wrap">
-        <div>
-          <h2>Books</h2>
-          <small>{businessName} · Balance Sheet &amp; Profit</small>
-        </div>
+        <small>Balance Sheet &amp; Profit</small>
         <div className="row gap-2">
           {bs && tab === "BALANCE_SHEET" && (
             <span className={bs.isBalanced ? "pill-balanced" : "pill-warn"}>
@@ -449,6 +502,8 @@ export default function Books({
           [
             ["BALANCE_SHEET", "Balance Sheet"],
             ["PNL", "Profit & Loss"],
+            ["RATIOS", "Store Ratios"],
+            ["DAY_CLOSE", "Day Close"],
             ["TRIAL", "Trial Balance"],
             ["JOURNAL", "Journal"],
           ] as const
@@ -515,13 +570,14 @@ export default function Books({
         </div>
       )}
 
-      {(tab === "PNL" || tab === "JOURNAL") && (
+      {(tab === "PNL" || tab === "RATIOS" || tab === "JOURNAL") && (
         <div className="row flex-wrap gap-2">
           <div className="chip-group" role="group" aria-label="Date range">
             {(
               [
                 ["TODAY", "Today"],
                 ["WEEK", "7 Days"],
+                ["DAYS_30", "30 Days"],
                 ["MONTH", "This Month"],
                 ["CUSTOM", "Custom"],
               ] as const
@@ -542,15 +598,25 @@ export default function Books({
                 type="date"
                 aria-label="From date"
                 className="date-input"
+                max={customTo || undefined}
                 value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setCustomFrom(v);
+                  if (v && customTo && v > customTo) setCustomTo(v);
+                }}
               />
               <input
                 type="date"
                 aria-label="To date"
                 className="date-input"
+                min={customFrom || undefined}
                 value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setCustomTo(v);
+                  if (v && customFrom && v < customFrom) setCustomFrom(v);
+                }}
               />
             </div>
           )}
@@ -687,10 +753,33 @@ export default function Books({
                 </p>
               )}
               <div>
-                <div className="bs-row">
-                  <span>Sales Revenue</span>
-                  <strong className="num-col">{formatInrString(pnl.revenue)}</strong>
-                </div>
+                {pnl.salesReturns && Number(pnl.salesReturns) > 0 ? (
+                  <>
+                    <div className="bs-row">
+                      <span>Gross Sales</span>
+                      <strong className="num-col">
+                        {formatInrString(pnl.grossSales ?? pnl.revenue)}
+                      </strong>
+                    </div>
+                    <div className="bs-row">
+                      <span>Less: Sales Returns</span>
+                      <strong className="num-col text-err">
+                        -{formatInrString(pnl.salesReturns)}
+                      </strong>
+                    </div>
+                    <div className="bs-row" style={{ fontWeight: 700 }}>
+                      <span>Net Sales Revenue</span>
+                      <span className="num-col">
+                        {formatInrString(pnl.revenue)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="bs-row">
+                    <span>Sales Revenue</span>
+                    <strong className="num-col">{formatInrString(pnl.revenue)}</strong>
+                  </div>
+                )}
                 <div className="bs-row">
                   <span>Less: Cost of Goods Sold (COGS)</span>
                   <strong className="num-col">-{formatInrString(pnl.cogs)}</strong>
@@ -731,6 +820,121 @@ export default function Books({
               </div>
             </div>
           )}
+        </section>
+      )}
+
+      {tab === "RATIOS" && (
+        <section aria-labelledby="books-ratios-heading">
+          <div className="row flex-wrap mb-3">
+            <h3 id="books-ratios-heading" className="pos-title">
+              Store Ratios
+            </h3>
+            {ratiosQuery.data && (
+              <small>
+                {ratiosQuery.data.range.from} to {ratiosQuery.data.range.to} (
+                {ratiosQuery.data.range.daysInPeriod}d)
+              </small>
+            )}
+          </div>
+          {ratiosQuery.isLoading ? (
+            <p>Loading store ratios…</p>
+          ) : ratiosQuery.isError || !ratiosQuery.data ? (
+            <p className="alert alert-error">Could not load store ratios.</p>
+          ) : (
+            <div className="overflow-auto">
+              <table aria-label="Store Ratios">
+                <thead>
+                  <tr>
+                    <th>Ratio</th>
+                    <th className="num-col">Value</th>
+                    <th>Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      [
+                        "Profitability",
+                        [
+                          ["grossMarginPct", "Gross Margin", ratiosQuery.data.ratios.grossMarginPct, "Gross Profit ÷ Net Sales × 100"],
+                          ["netProfitMarginPct", "Net Margin", ratiosQuery.data.ratios.netProfitMarginPct, "Net Profit ÷ Net Sales × 100"],
+                          ["operatingCostRatioPct", "Operating Cost %", ratiosQuery.data.ratios.operatingCostRatioPct, "Operating Cost ÷ Net Sales × 100"],
+                          ["cogsRatioPct", "COGS Ratio", ratiosQuery.data.ratios.cogsRatioPct, "COGS ÷ Net Sales × 100"],
+                          ["shrinkageRatioPct", "Shrinkage Ratio", ratiosQuery.data.ratios.shrinkageRatioPct, "Stock Loss ÷ Net Sales × 100"],
+                          ["breakEvenSales", "Break-Even Sales", ratiosQuery.data.ratios.breakEvenSales, "OpEx ÷ Gross Margin"],
+                        ],
+                      ],
+                      [
+                        "Cash & Liquidity",
+                        [
+                          ["currentRatio", "Current Ratio", ratiosQuery.data.ratios.currentRatio, "Assets ÷ Liabilities"],
+                          ["quickRatio", "Quick Ratio", ratiosQuery.data.ratios.quickRatio, "(Cash + Bank + AR) ÷ Liabilities"],
+                          ["cashRealizationPct", "Cash Realization %", ratiosQuery.data.ratios.cashRealizationPct, "Collected ÷ Total Billed"],
+                        ],
+                      ],
+                      [
+                        "Working Capital Cycle",
+                        [
+                          ["dsoDays", "Udhaar Days (DSO)", ratiosQuery.data.ratios.dsoDays, "Ending AR ÷ Udhaar Issued × Days"],
+                          ["dioDays", "Inventory Days (DIO)", ratiosQuery.data.ratios.dioDays, "Avg Stock ÷ COGS × Days"],
+                          ["dpoDays", "Supplier Days (DPO)", ratiosQuery.data.ratios.dpoDays, "Ending AP ÷ Credit Buys × Days"],
+                          ["inventoryTurnoverAnnualized", "Inventory Turnover (Annual)", ratiosQuery.data.ratios.inventoryTurnoverAnnualized, "Annualized COGS ÷ Avg Stock"],
+                          ["cashConversionCycleDays", "Cash Conversion Cycle", ratiosQuery.data.ratios.cashConversionCycleDays, "DIO + DSO − DPO"],
+                        ],
+                      ],
+                      [
+                        "Counter Efficiency",
+                        [
+                          ["udhaarSharePct", "Udhaar Share %", ratiosQuery.data.ratios.udhaarSharePct, "Udhaar Issued ÷ Total Billed"],
+                          ["avgBillValue", "Average Bill Value", ratiosQuery.data.ratios.avgBillValue, "Gross Billed Total (incl. GST) ÷ Bills"],
+                        ],
+                      ],
+                    ] as const
+                  ).flatMap(([group, items]) => [
+                    <tr key={`grp-${group}`} className="ratio-group-row">
+                      <td colSpan={3}>{group}</td>
+                    </tr>,
+                    ...items.map(([key, name, metric, formula]) => (
+                      <tr key={key}>
+                        <td>
+                          <span
+                            className="row"
+                            style={{ justifyContent: "flex-start", gap: 5 }}
+                          >
+                            {name}
+                            <span title={formula} aria-label={`${name}: ${formula}`}>
+                              <Info size={12} color="#76816d" />
+                            </span>
+                          </span>
+                        </td>
+                        <td className="num-col">
+                          <strong>{formatRatioValue(metric)}</strong>
+                        </td>
+                        <td>
+                          <span className="meta-line">
+                            {ratioSubNote(
+                              metric,
+                              key,
+                              ratiosQuery.data.range.daysInPeriod,
+                            )}
+                          </span>
+                        </td>
+                      </tr>
+                    )),
+                  ])}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "DAY_CLOSE" && (
+        <section aria-labelledby="books-day-close-heading">
+          <h3 id="books-day-close-heading" className="pos-title mb-3">
+            Day-End Cash Close History
+          </h3>
+          <CashCloseHistoryList businessId={businessId} />
         </section>
       )}
 

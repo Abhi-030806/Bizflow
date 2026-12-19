@@ -30,7 +30,9 @@ import {
   computeGstPreview,
   formatGstRate,
   formatInrString,
+  formatProductName,
   formatQty,
+  gstBadgeInfo,
 } from "./gst";
 
 const GST_SLABS = ["0", "5", "18", "40"] as const;
@@ -1272,7 +1274,6 @@ function MovementsModal({
 
 export default function Inventory({
   businessId,
-  businessName,
   role,
 }: {
   businessId: string;
@@ -1333,17 +1334,11 @@ export default function Inventory({
     <div className="stack">
       <section aria-labelledby="inventory-heading">
         <div className="row flex-wrap mb-3">
-          <div>
-            <h2 id="inventory-heading">
-              {isStaff ? "Stock Check" : "Store Inventory"}
-            </h2>
-            <small>
-              {businessName} ·{" "}
-              {isStaff
-                ? "View available stock, selling prices, and GST details."
-                : "Universal catalog + loose staples + store-only products."}
-            </small>
-          </div>
+          <small>
+            {isStaff
+              ? "View available stock, selling prices, and GST details."
+              : "Search and manage the items you sell."}
+          </small>
           {!isStaff && (
             <button
               type="button"
@@ -1451,12 +1446,15 @@ export default function Inventory({
               <tbody>
                 {data.map((product) => {
                   const status = productStatus(product);
+                  const badge = gstBadgeInfo(
+                    product.gstRatePct,
+                    product.priceIsTaxInclusive,
+                  );
                   return (
                     <tr key={product.id}>
                       <td>
                         <strong>
-                          {product.brand ? `${product.brand} ` : ""}
-                          {product.name}
+                          {formatProductName(product.brand, product.name)}
                         </strong>
                         {product.category && (
                           <div className="meta-line">{product.category}</div>
@@ -1470,10 +1468,8 @@ export default function Inventory({
                       </td>
                       <td>
                         <div>{formatInrString(product.sellingPrice)}</div>
-                        <span
-                          className={`tax-badge ${product.priceIsTaxInclusive ? "tax-incl" : "tax-excl"}`}
-                        >
-                          {product.priceIsTaxInclusive ? "Incl. GST" : "+GST"}
+                        <span className={`tax-badge ${badge.cls}`}>
+                          {badge.text}
                         </span>
                       </td>
                       <td>{formatGstRate(product.gstRatePct)}</td>

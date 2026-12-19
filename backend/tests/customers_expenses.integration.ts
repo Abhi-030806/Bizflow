@@ -215,7 +215,18 @@ it("handles Udhaar collections, customer guards, expense summaries, voiding, and
       })
       .expect(201);
 
-    // Staff sees ONLY today's expenses even if requesting old date range
+    // Owner also adds an expense TODAY (staff MUST NOT see it).
+    await post(`${shop}/expenses`, ownerCookie)
+      .send({
+        clientRequestId: "exp-owner-today-001",
+        amount: "300.00",
+        category: "STAFF_ADVANCE",
+        paymentMethod: "CASH",
+        note: "Owner advance",
+      })
+      .expect(201);
+
+    // Staff sees ONLY their OWN today expenses even if requesting old date range
     const staffExpenses = await api
       .get(`${shop}/expenses?from=2020-01-01&to=2030-01-01`)
       .set("Cookie", staffCookie)
@@ -242,12 +253,12 @@ it("handles Udhaar collections, customer guards, expense summaries, voiding, and
       .get(`${shop}/expenses?from=2020-01-01&to=2030-01-01&includeVoided=true`)
       .set("Cookie", ownerCookie)
       .expect(200);
-    expect(ownerExpenses.body.data.expenses.length).toBe(3);
+    expect(ownerExpenses.body.data.expenses.length).toBe(4);
     expect(ownerExpenses.body.data.summary).toEqual({
-      totalAmount: "545.50",
-      cashTotal: "45.50",
+      totalAmount: "845.50",
+      cashTotal: "345.50",
       digitalTotal: "500.00",
-      count: 2,
+      count: 3,
     });
   } finally {
     await db.$disconnect();
