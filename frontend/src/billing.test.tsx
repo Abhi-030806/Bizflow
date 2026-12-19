@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import Billing from "./Billing";
 import { computeBillTotals, formatPaise } from "./gst";
 
@@ -95,7 +96,9 @@ it("adds product to cart, updates qty inline, and enforces Udhaar customer selec
   });
   render(
     <QueryClientProvider client={client}>
-      <Billing businessId="b-1" businessName="Gupta Store" />
+      <MemoryRouter>
+        <Billing businessId="b-1" businessName="Gupta Store" />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 

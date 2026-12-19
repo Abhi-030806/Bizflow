@@ -149,7 +149,7 @@ export function attachDashboardRoutes(
       computeBalanceSheetData(db, businessId, closingFilter),
       getAccountTotals(db, businessId, openingFilter),
       db.bill.findMany({
-        where: { businessId, status: "COMPLETED", createdAt: periodFilter },
+        where: { businessId, status: { in: ["COMPLETED", "PARTIALLY_RETURNED", "RETURNED"] }, createdAt: periodFilter },
         include: { payments: { select: { method: true, amount: true } } },
       }),
       db.purchasePayment.aggregate({
@@ -157,7 +157,7 @@ export function attachDashboardRoutes(
           method: "CREDIT",
           purchase: {
             businessId,
-            status: "COMPLETED",
+            status: { in: ["COMPLETED", "PARTIALLY_RETURNED"] },
             purchaseDate: periodFilter,
           },
         },
@@ -170,7 +170,7 @@ export function attachDashboardRoutes(
       db.bill.aggregate({
         where: {
           businessId,
-          status: "COMPLETED",
+          status: { in: ["COMPLETED", "PARTIALLY_RETURNED"] },
           amountDue: { gt: ZERO },
           createdAt: { lt: overdueCutoff },
         },
@@ -476,7 +476,7 @@ export function attachDashboardRoutes(
     for (const e of periodEntries) {
       const b = bucketForDate(e.entryDate);
       for (const l of e.lines) {
-        if (l.account.code === "4010") {
+        if (l.account.code === "4010" || l.account.code === "4015") {
           b.netSales = b.netSales.plus(l.credit.minus(l.debit));
         } else if (l.account.type === "INCOME") {
           b.otherIncome = b.otherIncome.plus(l.credit.minus(l.debit));
@@ -574,6 +574,8 @@ export function attachDashboardRoutes(
         bankDigitalBalance: cashFlow.closingBankCash,
       },
       profitAndLoss: {
+        grossSales: pnl.grossSales,
+        salesReturns: pnl.salesReturns,
         netSales: pnl.netSales,
         otherIncome: pnl.otherIncome,
         revenue: pnl.revenue,
@@ -622,7 +624,36 @@ export function attachDashboardRoutes(
         deadStockValue: deadStockValue.toFixed(2),
         unpricedSaleItemsCount: pnl.unpricedSaleItemsCount,
         unpricedStockCount,
+        pendingCancelRequestsCount: await db.billActionRequest.count({
+          where: { businessId, status: "PENDING" },
+        }),
       },
+      dayCloseStatus: await (async () => {
+        const tKey = formatIstDateKey(new Date());
+        const yKey = formatIstDateKey(new Date(todayStart.getTime() - DAY_MS));
+        const [todayClose, yClose, yBills] = await Promise.all([
+          db.dayClose.findUnique({
+            where: { businessId_closeDate: { businessId, closeDate: tKey } },
+            select: { status: true },
+          }),
+          db.dayClose.findUnique({
+            where: { businessId_closeDate: { businessId, closeDate: yKey } },
+            select: { status: true },
+          }),
+          db.bill.count({
+            where: {
+              businessId,
+              createdAt: { gte: new Date(todayStart.getTime() - DAY_MS), lt: todayStart },
+            },
+          }),
+        ]);
+        return {
+          todayDate: tKey,
+          todayClosed: todayClose?.status === "CLOSED",
+          yesterdayDate: yKey,
+          yesterdayUnclosed: yBills > 0 && (!yClose || yClose.status !== "CLOSED"),
+        };
+      })(),
     });
   });
 
@@ -648,7 +679,11 @@ export function attachDashboardRoutes(
       suppliersCount,
     ] = await Promise.all([
       db.bill.findMany({
-        where: { businessId, status: "COMPLETED", createdAt: dayFilter },
+        where: {
+          businessId,
+          status: { in: ["COMPLETED", "PARTIALLY_RETURNED", "RETURNED"] },
+          createdAt: dayFilter,
+        },
         include: { payments: { select: { method: true, amount: true } } },
       }),
       db.expense.aggregate({
@@ -722,6 +757,32 @@ export function attachDashboardRoutes(
       pendingUdhaarTotal: pendingUdhaarTotal.toFixed(2),
       pendingUdhaarCustomers: customersDue.length,
       supplierPayableCount: suppliersCount,
+      pendingCancelRequestsCount: await db.billActionRequest.count({
+        where: { businessId, status: "PENDING" },
+      }),
+      dayCloseStatus: await (async () => {
+        const yStart = new Date(startUtc.getTime() - DAY_MS);
+        const yKey = formatIstDateKey(yStart);
+        const [todayClose, yClose, yBills] = await Promise.all([
+          db.dayClose.findUnique({
+            where: { businessId_closeDate: { businessId, closeDate: dateStr } },
+            select: { status: true },
+          }),
+          db.dayClose.findUnique({
+            where: { businessId_closeDate: { businessId, closeDate: yKey } },
+            select: { status: true },
+          }),
+          db.bill.count({
+            where: { businessId, createdAt: { gte: yStart, lt: startUtc } },
+          }),
+        ]);
+        return {
+          todayDate: dateStr,
+          todayClosed: todayClose?.status === "CLOSED",
+          yesterdayDate: yKey,
+          yesterdayUnclosed: yBills > 0 && (!yClose || yClose.status !== "CLOSED"),
+        };
+      })(),
     });
   });
 
@@ -736,7 +797,7 @@ export function attachDashboardRoutes(
       db.bill.aggregate({
         where: {
           businessId,
-          status: "COMPLETED",
+          status: { in: ["COMPLETED", "PARTIALLY_RETURNED"] },
           createdByUserId: actorId,
           createdAt: { gte: start, lt: end },
         },
@@ -813,7 +874,7 @@ export function attachDashboardRoutes(
         computeBalanceSheetData(db, businessId, closingFilter),
         getAccountTotals(db, businessId, openingFilter),
         db.bill.findMany({
-          where: { businessId, status: "COMPLETED", createdAt: periodFilter },
+          where: { businessId, status: { in: ["COMPLETED", "PARTIALLY_RETURNED", "RETURNED"] }, createdAt: periodFilter },
           include: { payments: { select: { method: true, amount: true } } },
         }),
         db.purchasePayment.aggregate({
@@ -821,7 +882,7 @@ export function attachDashboardRoutes(
             method: "CREDIT",
             purchase: {
               businessId,
-              status: "COMPLETED",
+              status: { in: ["COMPLETED", "PARTIALLY_RETURNED"] },
               purchaseDate: periodFilter,
             },
           },

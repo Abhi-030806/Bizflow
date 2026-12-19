@@ -87,7 +87,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["name"],
+                "required": [
+                  "name"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "name": {
@@ -242,7 +244,11 @@
                     "minLength": 12
                   }
                 },
-                "required": ["name", "email", "password"]
+                "required": [
+                  "name",
+                  "email",
+                  "password"
+                ]
               }
             }
           }
@@ -278,7 +284,10 @@
                         "minLength": 12
                       }
                     },
-                    "required": ["email", "password"]
+                    "required": [
+                      "email",
+                      "password"
+                    ]
                   },
                   {
                     "type": "object",
@@ -293,7 +302,10 @@
                         "minLength": 12
                       }
                     },
-                    "required": ["identifier", "password"]
+                    "required": [
+                      "identifier",
+                      "password"
+                    ]
                   }
                 ]
               }
@@ -361,7 +373,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["email"]
+                "required": [
+                  "email"
+                ]
               }
             }
           }
@@ -395,7 +409,10 @@
                     "minLength": 12
                   }
                 },
-                "required": ["token", "password"]
+                "required": [
+                  "token",
+                  "password"
+                ]
               }
             }
           }
@@ -430,7 +447,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["token"]
+                "required": [
+                  "token"
+                ]
               }
             }
           }
@@ -525,10 +544,16 @@
                   },
                   "role": {
                     "type": "string",
-                    "enum": ["EMPLOYEE", "MANAGER"]
+                    "enum": [
+                      "EMPLOYEE",
+                      "MANAGER"
+                    ]
                   }
                 },
-                "required": ["email", "role"]
+                "required": [
+                  "email",
+                  "role"
+                ]
               }
             }
           }
@@ -581,10 +606,15 @@
                 "properties": {
                   "role": {
                     "type": "string",
-                    "enum": ["EMPLOYEE", "MANAGER"]
+                    "enum": [
+                      "EMPLOYEE",
+                      "MANAGER"
+                    ]
                   }
                 },
-                "required": ["role"]
+                "required": [
+                  "role"
+                ]
               }
             }
           }
@@ -684,11 +714,18 @@
                   },
                   "role": {
                     "type": "string",
-                    "enum": ["MANAGER", "EMPLOYEE"],
+                    "enum": [
+                      "MANAGER",
+                      "EMPLOYEE"
+                    ],
                     "default": "EMPLOYEE"
                   }
                 },
-                "required": ["name", "username", "password"]
+                "required": [
+                  "name",
+                  "username",
+                  "password"
+                ]
               }
             }
           }
@@ -765,15 +802,47 @@
       "get": {
         "summary": "Search universal Indian FMCG catalog by query or exact barcode (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Matching catalog products with grouped variants" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Matching catalog products with grouped variants"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "query", "name": "q", "schema": { "type": "string" } },
-          { "in": "query", "name": "barcode", "schema": { "type": "string" } },
-          { "in": "query", "name": "looseOnly", "schema": { "type": "string", "enum": ["true", "false"] } }
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "barcode",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "looseOnly",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
         ]
       }
     },
@@ -781,16 +850,68 @@
       "get": {
         "summary": "List store products scoped to business (strips purchase cost for EMPLOYEE)",
         "responses": {
-          "200": { "description": "Store products" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Store products"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "q", "schema": { "type": "string" } },
-          { "in": "query", "name": "type", "schema": { "type": "string", "enum": ["PACKAGED", "LOOSE"] } },
-          { "in": "query", "name": "lowStock", "schema": { "type": "string", "enum": ["true", "false"] } },
-          { "in": "query", "name": "includeInactive", "schema": { "type": "string", "enum": ["true", "false"] } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PACKAGED",
+                "LOOSE"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "lowStock",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeInactive",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
         ]
       }
     },
@@ -798,15 +919,37 @@
       "post": {
         "summary": "Add stock via CATALOG, LOOSE, or NEW_PACKAGED mode (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Existing product restocked" },
-          "201": { "description": "New store product created and stocked" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Variant or loose product not found" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Existing product restocked"
+          },
+          "201": {
+            "description": "New store product created and stocked"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Variant or loose product not found"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -816,71 +959,320 @@
                 "oneOf": [
                   {
                     "type": "object",
-                    "required": ["mode", "catalogVariantId", "qty", "sellingPrice"],
+                    "required": [
+                      "mode",
+                      "catalogVariantId",
+                      "qty",
+                      "sellingPrice"
+                    ],
                     "properties": {
-                      "mode": { "type": "string", "enum": ["CATALOG"] },
-                      "catalogVariantId": { "type": "string", "format": "uuid" },
-                      "qty": { "type": ["string", "number"] },
-                      "sellingPrice": { "type": ["string", "number"] },
-                      "mrp": { "type": ["string", "number", "null"] },
-                      "lastPurchasePrice": { "type": ["string", "number", "null"] },
-                      "purchasePriceIsTaxInclusive": { "type": "boolean" },
-                      "gstRatePct": { "type": ["string", "number"] },
-                      "priceIsTaxInclusive": { "type": "boolean" },
-                      "lowStockThreshold": { "type": ["string", "number", "null"] },
-                      "trackExpiry": { "type": "boolean" },
-                      "expiryDate": { "type": ["string", "null"] },
-                      "note": { "type": ["string", "null"] },
-                      "fundingSource": { "type": "string", "enum": ["OPENING_STOCK", "CASH", "BANK"], "default": "OPENING_STOCK" }
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "CATALOG"
+                        ]
+                      },
+                      "catalogVariantId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "qty": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "sellingPrice": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "mrp": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "lastPurchasePrice": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "purchasePriceIsTaxInclusive": {
+                        "type": "boolean"
+                      },
+                      "gstRatePct": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "priceIsTaxInclusive": {
+                        "type": "boolean"
+                      },
+                      "lowStockThreshold": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "trackExpiry": {
+                        "type": "boolean"
+                      },
+                      "expiryDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "fundingSource": {
+                        "type": "string",
+                        "enum": [
+                          "OPENING_STOCK",
+                          "CASH",
+                          "BANK"
+                        ],
+                        "default": "OPENING_STOCK"
+                      }
                     }
                   },
                   {
                     "type": "object",
-                    "required": ["mode", "qty", "sellingPrice"],
+                    "required": [
+                      "mode",
+                      "qty",
+                      "sellingPrice"
+                    ],
                     "properties": {
-                      "mode": { "type": "string", "enum": ["LOOSE"] },
-                      "storeProductId": { "type": "string", "format": "uuid" },
-                      "name": { "type": "string" },
-                      "brand": { "type": ["string", "null"] },
-                      "category": { "type": ["string", "null"] },
-                      "baseUnit": { "type": "string", "enum": ["pcs", "kg", "L"] },
-                      "qty": { "type": ["string", "number"] },
-                      "sellingPrice": { "type": ["string", "number"] },
-                      "lastPurchasePrice": { "type": ["string", "number", "null"] },
-                      "purchasePriceIsTaxInclusive": { "type": "boolean" },
-                      "gstRatePct": { "type": ["string", "number"] },
-                      "priceIsTaxInclusive": { "type": "boolean" },
-                      "lowStockThreshold": { "type": ["string", "number", "null"] },
-                      "trackExpiry": { "type": "boolean" },
-                      "expiryDate": { "type": ["string", "null"] },
-                      "note": { "type": ["string", "null"] },
-                      "fundingSource": { "type": "string", "enum": ["OPENING_STOCK", "CASH", "BANK"], "default": "OPENING_STOCK" }
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "LOOSE"
+                        ]
+                      },
+                      "storeProductId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "brand": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "category": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "baseUnit": {
+                        "type": "string",
+                        "enum": [
+                          "pcs",
+                          "kg",
+                          "L"
+                        ]
+                      },
+                      "qty": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "sellingPrice": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "lastPurchasePrice": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "purchasePriceIsTaxInclusive": {
+                        "type": "boolean"
+                      },
+                      "gstRatePct": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "priceIsTaxInclusive": {
+                        "type": "boolean"
+                      },
+                      "lowStockThreshold": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "trackExpiry": {
+                        "type": "boolean"
+                      },
+                      "expiryDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "fundingSource": {
+                        "type": "string",
+                        "enum": [
+                          "OPENING_STOCK",
+                          "CASH",
+                          "BANK"
+                        ],
+                        "default": "OPENING_STOCK"
+                      }
                     }
                   },
                   {
                     "type": "object",
-                    "required": ["mode", "brand", "name", "packLabel", "qty", "sellingPrice"],
+                    "required": [
+                      "mode",
+                      "brand",
+                      "name",
+                      "packLabel",
+                      "qty",
+                      "sellingPrice"
+                    ],
                     "properties": {
-                      "mode": { "type": "string", "enum": ["NEW_PACKAGED"] },
-                      "brand": { "type": "string" },
-                      "name": { "type": "string" },
-                      "packLabel": { "type": "string" },
-                      "baseUnit": { "type": "string", "enum": ["pcs", "kg", "L"] },
-                      "barcode": { "type": ["string", "null"] },
-                      "hsnCode": { "type": ["string", "null"] },
-                      "category": { "type": ["string", "null"] },
-                      "mrp": { "type": ["string", "number", "null"] },
-                      "qty": { "type": ["string", "number"] },
-                      "sellingPrice": { "type": ["string", "number"] },
-                      "lastPurchasePrice": { "type": ["string", "number", "null"] },
-                      "purchasePriceIsTaxInclusive": { "type": "boolean" },
-                      "gstRatePct": { "type": ["string", "number"] },
-                      "priceIsTaxInclusive": { "type": "boolean" },
-                      "lowStockThreshold": { "type": ["string", "number", "null"] },
-                      "trackExpiry": { "type": "boolean" },
-                      "expiryDate": { "type": ["string", "null"] },
-                      "note": { "type": ["string", "null"] },
-                      "fundingSource": { "type": "string", "enum": ["OPENING_STOCK", "CASH", "BANK"], "default": "OPENING_STOCK" }
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "NEW_PACKAGED"
+                        ]
+                      },
+                      "brand": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "packLabel": {
+                        "type": "string"
+                      },
+                      "baseUnit": {
+                        "type": "string",
+                        "enum": [
+                          "pcs",
+                          "kg",
+                          "L"
+                        ]
+                      },
+                      "barcode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "hsnCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "category": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "mrp": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "qty": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "sellingPrice": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "lastPurchasePrice": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "purchasePriceIsTaxInclusive": {
+                        "type": "boolean"
+                      },
+                      "gstRatePct": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      },
+                      "priceIsTaxInclusive": {
+                        "type": "boolean"
+                      },
+                      "lowStockThreshold": {
+                        "type": [
+                          "string",
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "trackExpiry": {
+                        "type": "boolean"
+                      },
+                      "expiryDate": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "note": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "fundingSource": {
+                        "type": "string",
+                        "enum": [
+                          "OPENING_STOCK",
+                          "CASH",
+                          "BANK"
+                        ],
+                        "default": "OPENING_STOCK"
+                      }
                     }
                   }
                 ]
@@ -894,15 +1286,43 @@
       "patch": {
         "summary": "Update store product metadata/pricing/GST (does not modify currentQty)",
         "responses": {
-          "200": { "description": "Product updated" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Not found" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Product updated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "productId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       }
     },
@@ -910,16 +1330,46 @@
       "post": {
         "summary": "Adjust stock quantity with reason ADJUSTMENT or DAMAGE and required note",
         "responses": {
-          "200": { "description": "Stock adjusted" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Not found" },
-          "409": { "description": "Insufficient stock" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Stock adjusted"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Insufficient stock"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "productId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -928,12 +1378,33 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["reason", "deltaQty", "note"],
+                "required": [
+                  "reason",
+                  "deltaQty",
+                  "note"
+                ],
                 "properties": {
-                  "reason": { "type": "string", "enum": ["ADJUSTMENT", "DAMAGE"] },
-                  "deltaQty": { "type": ["string", "number"] },
-                  "note": { "type": "string", "minLength": 1, "maxLength": 500 },
-                  "allowNegative": { "type": "boolean" }
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "ADJUSTMENT",
+                      "DAMAGE"
+                    ]
+                  },
+                  "deltaQty": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "allowNegative": {
+                    "type": "boolean"
+                  }
                 }
               }
             }
@@ -945,15 +1416,43 @@
       "get": {
         "summary": "List latest stock movements for a store product (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Stock movement history" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Not found" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Stock movement history"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "productId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       }
     },
@@ -961,27 +1460,87 @@
       "get": {
         "summary": "Search active customers with Udhaar balance summary",
         "responses": {
-          "200": { "description": "Customers list and pending balance summary" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Customers list and pending balance summary"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "q", "schema": { "type": "string" } },
-          { "in": "query", "name": "hasBalance", "schema": { "type": "string", "enum": ["true", "false"] } },
-          { "in": "query", "name": "sort", "schema": { "type": "string", "enum": ["balance_desc", "name"] } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hasBalance",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "balance_desc",
+                "name"
+              ]
+            }
+          }
         ]
       },
       "post": {
         "summary": "Quick-create a customer for Udhaar billing",
         "responses": {
-          "201": { "description": "Customer created" },
-          "409": { "description": "Duplicate phone within business" },
-          "default": { "description": "Request failed" }
+          "201": {
+            "description": "Customer created"
+          },
+          "409": {
+            "description": "Duplicate phone within business"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -990,10 +1549,21 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name"],
+                "required": [
+                  "name"
+                ],
                 "properties": {
-                  "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-                  "phone": { "type": ["string", "null"] }
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -1005,28 +1575,82 @@
       "get": {
         "summary": "Get customer profile and append-only Udhaar ledger history",
         "responses": {
-          "200": { "description": "Customer profile and ledger entries" },
-          "404": { "description": "Not found" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Customer profile and ledger entries"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "customerId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       },
       "patch": {
         "summary": "Update customer details or active state (Owner/Manager only; blocks deactivation with balance > 0)",
         "responses": {
-          "200": { "description": "Customer updated" },
-          "403": { "description": "Forbidden" },
-          "409": { "description": "Customer still owes a balance" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Customer updated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Customer still owes a balance"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "customerId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1037,9 +1661,18 @@
                 "additionalProperties": false,
                 "minProperties": 1,
                 "properties": {
-                  "name": { "type": "string" },
-                  "phone": { "type": ["string", "null"] },
-                  "isActive": { "type": "boolean" }
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
                 }
               }
             }
@@ -1051,15 +1684,43 @@
       "post": {
         "summary": "Collect Udhaar payment idempotently with overpayment guard",
         "responses": {
-          "200": { "description": "Idempotent replay" },
-          "201": { "description": "Payment recorded" },
-          "409": { "description": "Payment exceeds pending balance" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Idempotent replay"
+          },
+          "201": {
+            "description": "Payment recorded"
+          },
+          "409": {
+            "description": "Payment exceeds pending balance"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "customerId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1068,12 +1729,36 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["clientRequestId", "amount", "paymentMethod"],
+                "required": [
+                  "clientRequestId",
+                  "amount",
+                  "paymentMethod"
+                ],
                 "properties": {
-                  "clientRequestId": { "type": "string" },
-                  "amount": { "type": ["string", "number"] },
-                  "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "DEBIT_CARD", "CREDIT_CARD"] },
-                  "note": { "type": ["string", "null"] }
+                  "clientRequestId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "CASH",
+                      "UPI",
+                      "DEBIT_CARD",
+                      "CREDIT_CARD"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -1085,28 +1770,99 @@
       "get": {
         "summary": "List daily expenses with server-computed summary (EMPLOYEE restricted to own entries today IST)",
         "responses": {
-          "200": { "description": "Expenses and cash/digital summary" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Expenses and cash/digital summary"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } },
-          { "in": "query", "name": "category", "schema": { "type": "string", "enum": ["TEA_SNACKS", "UTILITIES", "DELIVERY", "SUPPLIES", "MAINTENANCE", "STAFF_ADVANCE", "OTHER"] } },
-          { "in": "query", "name": "includeVoided", "schema": { "type": "string", "enum": ["true", "false"] } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TEA_SNACKS",
+                "UTILITIES",
+                "DELIVERY",
+                "SUPPLIES",
+                "MAINTENANCE",
+                "STAFF_ADVANCE",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeVoided",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
         ]
       },
       "post": {
         "summary": "Create a daily expense entry (idempotent on clientRequestId)",
         "responses": {
-          "200": { "description": "Idempotent replay" },
-          "201": { "description": "Expense created" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Idempotent replay"
+          },
+          "201": {
+            "description": "Expense created"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1115,14 +1871,50 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["amount", "category"],
+                "required": [
+                  "amount",
+                  "category"
+                ],
                 "properties": {
-                  "clientRequestId": { "type": "string" },
-                  "amount": { "type": ["string", "number"] },
-                  "category": { "type": "string", "enum": ["TEA_SNACKS", "UTILITIES", "DELIVERY", "SUPPLIES", "MAINTENANCE", "STAFF_ADVANCE", "OTHER"] },
-                  "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "DEBIT_CARD", "CREDIT_CARD"] },
-                  "note": { "type": ["string", "null"] },
-                  "incurredAt": { "type": "string" }
+                  "clientRequestId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "TEA_SNACKS",
+                      "UTILITIES",
+                      "DELIVERY",
+                      "SUPPLIES",
+                      "MAINTENANCE",
+                      "STAFF_ADVANCE",
+                      "OTHER"
+                    ]
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "CASH",
+                      "UPI",
+                      "DEBIT_CARD",
+                      "CREDIT_CARD"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "incurredAt": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -1134,16 +1926,46 @@
       "post": {
         "summary": "Soft-void an expense entry with reason (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Expense voided" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Not found" },
-          "409": { "description": "Already voided" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Expense voided"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Already voided"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "expenseId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "expenseId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1152,9 +1974,15 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["reason"],
+                "required": [
+                  "reason"
+                ],
                 "properties": {
-                  "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
                 }
               }
             }
@@ -1166,28 +1994,80 @@
       "get": {
         "summary": "List recent completed bills (searchable by billNumber or customer name)",
         "responses": {
-          "200": { "description": "Recent bills summary" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Recent bills summary"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "q", "schema": { "type": "string" } },
-          { "in": "query", "name": "limit", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
         ]
       },
       "post": {
         "summary": "Create a completed bill with split payments, atomic stock deduction, and idempotency",
         "responses": {
-          "200": { "description": "Idempotent replay returned existing bill" },
-          "201": { "description": "Bill created" },
-          "400": { "description": "Validation, payment mismatch, or Udhaar customer missing" },
-          "409": { "description": "Insufficient stock" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Idempotent replay returned existing bill"
+          },
+          "201": {
+            "description": "Bill created"
+          },
+          "400": {
+            "description": "Validation, payment mismatch, or Udhaar customer missing"
+          },
+          "409": {
+            "description": "Insufficient stock"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1196,37 +2076,99 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["clientRequestId", "items"],
+                "required": [
+                  "clientRequestId",
+                  "items"
+                ],
                 "properties": {
-                  "clientRequestId": { "type": "string", "minLength": 8, "maxLength": 120 },
+                  "clientRequestId": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 120
+                  },
                   "items": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
                       "type": "object",
-                      "required": ["storeProductId", "qty"],
+                      "required": [
+                        "storeProductId",
+                        "qty"
+                      ],
                       "properties": {
-                        "storeProductId": { "type": "string", "format": "uuid" },
-                        "qty": { "type": ["string", "number"] }
+                        "storeProductId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "qty": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        }
                       }
                     }
                   },
-                  "discountAmount": { "type": ["string", "number"] },
-                  "customerId": { "type": ["string", "null"], "format": "uuid" },
+                  "discountAmount": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "customerId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
                   "payments": {
                     "type": "array",
                     "items": {
                       "type": "object",
-                      "required": ["method", "amount"],
+                      "required": [
+                        "method",
+                        "amount"
+                      ],
                       "properties": {
-                        "method": { "type": "string", "enum": ["CASH", "UPI", "DEBIT_CARD", "CREDIT_CARD", "UDHAAR"] },
-                        "amount": { "type": ["string", "number"] },
-                        "reference": { "type": ["string", "null"] }
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "CASH",
+                            "UPI",
+                            "DEBIT_CARD",
+                            "CREDIT_CARD",
+                            "UDHAAR"
+                          ]
+                        },
+                        "amount": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "reference": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
                       }
                     }
                   },
-                  "cashTendered": { "type": ["string", "number", "null"] },
-                  "note": { "type": ["string", "null"] }
+                  "cashTendered": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -1238,14 +2180,40 @@
       "get": {
         "summary": "Get full bill detail including settlements (EMPLOYEE restricted to own bills today)",
         "responses": {
-          "200": { "description": "Full bill detail" },
-          "404": { "description": "Not found" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Full bill detail"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "billId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "billId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       }
     },
@@ -1253,15 +2221,43 @@
       "post": {
         "summary": "Collect Udhaar payment directly from an invoice (targets this bill first, then FIFO)",
         "responses": {
-          "200": { "description": "Idempotent replay" },
-          "201": { "description": "Payment collected and settled" },
-          "409": { "description": "Overpayment or non-collectible bill" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Idempotent replay"
+          },
+          "201": {
+            "description": "Payment collected and settled"
+          },
+          "409": {
+            "description": "Overpayment or non-collectible bill"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "billId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "billId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1270,12 +2266,36 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["clientRequestId", "amount", "paymentMethod"],
+                "required": [
+                  "clientRequestId",
+                  "amount",
+                  "paymentMethod"
+                ],
                 "properties": {
-                  "clientRequestId": { "type": "string" },
-                  "amount": { "type": ["string", "number"] },
-                  "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "DEBIT_CARD", "CREDIT_CARD"] },
-                  "note": { "type": ["string", "null"] }
+                  "clientRequestId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "CASH",
+                      "UPI",
+                      "DEBIT_CARD",
+                      "CREDIT_CARD"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -1287,16 +2307,57 @@
       "get": {
         "summary": "Invoice collection summary grouped by staff member (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Per-staff invoice summary" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Per-staff invoice summary"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } },
-          { "in": "query", "name": "paymentStatus", "schema": { "type": "string", "enum": ["PAID", "PARTIAL", "DUE"] } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paymentStatus",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PAID",
+                "PARTIAL",
+                "DUE"
+              ]
+            }
+          }
         ]
       }
     },
@@ -1304,17 +2365,66 @@
       "get": {
         "summary": "Invoice summary grouped by IST day, week, month, or time-of-day slot (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Time-bucketed invoice summary" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Time-bucketed invoice summary"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } },
-          { "in": "query", "name": "groupBy", "schema": { "type": "string", "enum": ["day", "week", "month", "slot"] } },
-          { "in": "query", "name": "staffId", "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "groupBy",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "slot"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "staffId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       }
     },
@@ -1322,20 +2432,89 @@
       "get": {
         "summary": "Export filtered invoices as formula-safe UTF-8 CSV (Owner/Manager only, max 10,000 rows)",
         "responses": {
-          "200": { "description": "CSV attachment" },
-          "400": { "description": "Export too large or invalid filter" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "CSV attachment"
+          },
+          "400": {
+            "description": "Export too large or invalid filter"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } },
-          { "in": "query", "name": "staffId", "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "paymentStatus", "schema": { "type": "string", "enum": ["PAID", "PARTIAL", "DUE"] } },
-          { "in": "query", "name": "method", "schema": { "type": "string", "enum": ["CASH", "UPI", "DEBIT_CARD", "CREDIT_CARD", "UDHAAR"] } },
-          { "in": "query", "name": "q", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "staffId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paymentStatus",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PAID",
+                "PARTIAL",
+                "DUE"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "UPI",
+                "DEBIT_CARD",
+                "CREDIT_CARD",
+                "UDHAAR"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -1343,27 +2522,79 @@
       "get": {
         "summary": "List active suppliers and payable summary (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Suppliers list and total payable" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Suppliers list and total payable"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "q", "schema": { "type": "string" } },
-          { "in": "query", "name": "hasPayable", "schema": { "type": "string", "enum": ["true", "false"] } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hasPayable",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
         ]
       },
       "post": {
         "summary": "Create a supplier (Owner/Manager only)",
         "responses": {
-          "201": { "description": "Supplier created" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "201": {
+            "description": "Supplier created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1372,12 +2603,31 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name"],
+                "required": [
+                  "name"
+                ],
                 "properties": {
-                  "name": { "type": "string" },
-                  "phone": { "type": ["string", "null"] },
-                  "gstin": { "type": ["string", "null"] },
-                  "address": { "type": ["string", "null"] }
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gstin": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "address": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -1389,29 +2639,85 @@
       "get": {
         "summary": "Get supplier profile and append-only ledger history (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Supplier profile and ledger" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Not found" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Supplier profile and ledger"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "supplierId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       },
       "patch": {
         "summary": "Update supplier or deactivate when payable is zero (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Supplier updated" },
-          "403": { "description": "Forbidden" },
-          "409": { "description": "Pending payable prevents deactivation" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Supplier updated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Pending payable prevents deactivation"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "supplierId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1422,11 +2728,30 @@
                 "additionalProperties": false,
                 "minProperties": 1,
                 "properties": {
-                  "name": { "type": "string" },
-                  "phone": { "type": ["string", "null"] },
-                  "gstin": { "type": ["string", "null"] },
-                  "address": { "type": ["string", "null"] },
-                  "isActive": { "type": "boolean" }
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gstin": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "address": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
                 }
               }
             }
@@ -1438,16 +2763,46 @@
       "post": {
         "summary": "Pay supplier payable idempotently with FIFO or targeted bill settlement (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Idempotent replay" },
-          "201": { "description": "Supplier payment recorded" },
-          "403": { "description": "Forbidden" },
-          "409": { "description": "Overpayment" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Idempotent replay"
+          },
+          "201": {
+            "description": "Supplier payment recorded"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Overpayment"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "supplierId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1456,13 +2811,40 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["clientRequestId", "amount", "paymentMethod"],
+                "required": [
+                  "clientRequestId",
+                  "amount",
+                  "paymentMethod"
+                ],
                 "properties": {
-                  "clientRequestId": { "type": "string" },
-                  "amount": { "type": ["string", "number"] },
-                  "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "DEBIT_CARD", "CREDIT_CARD"] },
-                  "purchaseId": { "type": "string", "format": "uuid" },
-                  "note": { "type": ["string", "null"] }
+                  "clientRequestId": {
+                    "type": "string"
+                  },
+                  "amount": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "CASH",
+                      "UPI",
+                      "DEBIT_CARD",
+                      "CREDIT_CARD"
+                    ]
+                  },
+                  "purchaseId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -1474,32 +2856,108 @@
       "get": {
         "summary": "List purchase bills with IST date, supplier, and status filters (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Purchase bills list" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Purchase bills list"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } },
-          { "in": "query", "name": "supplierId", "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "paymentStatus", "schema": { "type": "string", "enum": ["PAID", "PARTIAL", "DUE"] } },
-          { "in": "query", "name": "q", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paymentStatus",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PAID",
+                "PARTIAL",
+                "DUE"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       },
       "post": {
         "summary": "Record a purchase bill updating stock, weighted-average cost, payables, and Inventory GL (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Idempotent replay" },
-          "201": { "description": "Purchase recorded" },
-          "400": { "description": "Validation or payment mismatch" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Idempotent replay"
+          },
+          "201": {
+            "description": "Purchase recorded"
+          },
+          "400": {
+            "description": "Validation or payment mismatch"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1508,27 +2966,85 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["clientRequestId", "items", "payments"],
+                "required": [
+                  "clientRequestId",
+                  "items",
+                  "payments"
+                ],
                 "properties": {
-                  "clientRequestId": { "type": "string" },
-                  "supplierId": { "type": ["string", "null"], "format": "uuid" },
-                  "supplierInvoiceNo": { "type": ["string", "null"] },
-                  "purchaseDate": { "type": "string" },
-                  "freightAmount": { "type": ["string", "number"] },
-                  "note": { "type": ["string", "null"] },
+                  "clientRequestId": {
+                    "type": "string"
+                  },
+                  "supplierId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "supplierInvoiceNo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "purchaseDate": {
+                    "type": "string"
+                  },
+                  "freightAmount": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "items": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
                       "type": "object",
-                      "required": ["storeProductId", "qty", "unitCost"],
+                      "required": [
+                        "storeProductId",
+                        "qty",
+                        "unitCost"
+                      ],
                       "properties": {
-                        "storeProductId": { "type": "string", "format": "uuid" },
-                        "qty": { "type": ["string", "number"] },
-                        "unitCost": { "type": ["string", "number"] },
-                        "costIsTaxInclusive": { "type": "boolean" },
-                        "gstRatePct": { "type": ["string", "number"] },
-                        "expiryDate": { "type": ["string", "null"] }
+                        "storeProductId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "qty": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "unitCost": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "costIsTaxInclusive": {
+                          "type": "boolean"
+                        },
+                        "gstRatePct": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "expiryDate": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
                       }
                     }
                   },
@@ -1537,11 +3053,33 @@
                     "minItems": 1,
                     "items": {
                       "type": "object",
-                      "required": ["method", "amount"],
+                      "required": [
+                        "method",
+                        "amount"
+                      ],
                       "properties": {
-                        "method": { "type": "string", "enum": ["CASH", "UPI", "DEBIT_CARD", "CREDIT_CARD", "CREDIT"] },
-                        "amount": { "type": ["string", "number"] },
-                        "reference": { "type": ["string", "null"] }
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "CASH",
+                            "UPI",
+                            "DEBIT_CARD",
+                            "CREDIT_CARD",
+                            "CREDIT"
+                          ]
+                        },
+                        "amount": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "reference": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
                       }
                     }
                   }
@@ -1556,15 +3094,43 @@
       "get": {
         "summary": "Get full purchase bill detail including items, payments, and settlements (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Purchase detail" },
-          "403": { "description": "Forbidden" },
-          "404": { "description": "Not found" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Purchase detail"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "path", "name": "purchaseId", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "purchaseId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       }
     },
@@ -1572,26 +3138,64 @@
       "get": {
         "summary": "Get GST registration setting and whether GST journal entries exist (Owner only)",
         "responses": {
-          "200": { "description": "Accounting settings" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Accounting settings"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       },
       "patch": {
         "summary": "Update GST registration status (Owner only; requires confirmOverride if GST entries exist)",
         "responses": {
-          "200": { "description": "Settings updated" },
-          "403": { "description": "Forbidden" },
-          "409": { "description": "Existing GST entries require confirmation" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Settings updated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Existing GST entries require confirmation"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -1600,10 +3204,16 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["isGstRegistered"],
+                "required": [
+                  "isGstRegistered"
+                ],
                 "properties": {
-                  "isGstRegistered": { "type": "boolean" },
-                  "confirmOverride": { "type": "boolean" }
+                  "isGstRegistered": {
+                    "type": "boolean"
+                  },
+                  "confirmOverride": {
+                    "type": "boolean"
+                  }
                 }
               }
             }
@@ -1615,14 +3225,34 @@
       "post": {
         "summary": "Post manual double-entry journal (capital, drawing, transfer, tax payment, opening balance) (Owner only)",
         "responses": {
-          "201": { "description": "Journal entry posted" },
-          "400": { "description": "Invalid entry" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "201": {
+            "description": "Journal entry posted"
+          },
+          "400": {
+            "description": "Invalid entry"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
       }
     },
@@ -1630,15 +3260,45 @@
       "get": {
         "summary": "Profit & Loss statement for an IST date range (Owner only)",
         "responses": {
-          "200": { "description": "Profit and loss statement" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Profit and loss statement"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -1646,14 +3306,38 @@
       "get": {
         "summary": "Balance Sheet as of an IST date with sub-ledger reconciliation checks (Owner only)",
         "responses": {
-          "200": { "description": "Balance sheet" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Balance sheet"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "asOf", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -1661,14 +3345,38 @@
       "get": {
         "summary": "Trial Balance debit/credit totals per account (Owner only)",
         "responses": {
-          "200": { "description": "Trial balance" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Trial balance"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "asOf", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -1676,18 +3384,69 @@
       "get": {
         "summary": "Paginated read-only double-entry journal viewer (Owner only)",
         "responses": {
-          "200": { "description": "Journal entries" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Journal entries"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } },
-          { "in": "query", "name": "sourceType", "schema": { "type": "string" } },
-          { "in": "query", "name": "page", "schema": { "type": "integer", "minimum": 1 } },
-          { "in": "query", "name": "limit", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sourceType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
         ]
       }
     },
@@ -1695,15 +3454,45 @@
       "get": {
         "summary": "Direct-Method Cash Flow statement for an IST date range (Owner only)",
         "responses": {
-          "200": { "description": "Cash flow statement with reconciliation flags" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Cash flow statement with reconciliation flags"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -1711,15 +3500,45 @@
       "get": {
         "summary": "All 16 store financial ratios with safe zero-denominator guards (Owner only)",
         "responses": {
-          "200": { "description": "Store ratios for IST date range" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Store ratios for IST date range"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -1727,16 +3546,56 @@
       "get": {
         "summary": "Owner live Home dashboard: Pulse KPIs, P&L, Cash Flow, Operating Cost breakdown, trend, 16 ratios, and alerts (Owner only)",
         "responses": {
-          "200": { "description": "Owner home dashboard payload" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Owner home dashboard payload"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "from", "schema": { "type": "string" } },
-          { "in": "query", "name": "to", "schema": { "type": "string" } },
-          { "in": "query", "name": "granularity", "schema": { "type": "string", "enum": ["day", "week"] } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week"
+              ]
+            }
+          }
         ]
       }
     },
@@ -1744,14 +3603,38 @@
       "get": {
         "summary": "Manager operational Home snapshot without profit, COGS, ratios, or equity (Owner/Manager only)",
         "responses": {
-          "200": { "description": "Operational snapshot" },
-          "403": { "description": "Forbidden" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Operational snapshot"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "in": "query", "name": "date", "schema": { "type": "string" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -1759,13 +3642,151 @@
       "get": {
         "summary": "Staff counter summary (strictly own bills and own non-voided expenses today IST)",
         "responses": {
-          "200": { "description": "Staff home summary" },
-          "default": { "description": "Request failed" }
+          "200": {
+            "description": "Staff home summary"
+          },
+          "default": {
+            "description": "Request failed"
+          }
         },
-        "security": [{ "access": [] }],
+        "security": [
+          {
+            "access": []
+          }
+        ],
         "parameters": [
-          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ]
+      }
+    },
+    "/businesses/{id}/bills/{billId}/void": {
+      "post": {
+        "summary": "Void a bill and issue a Credit Note (OWNER/MANAGER)",
+        "responses": {
+          "201": {
+            "description": "Credit Note created"
+          },
+          "409": {
+            "description": "Already voided, partial return exists, or day closed"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/bills/{billId}/returns": {
+      "post": {
+        "summary": "Record partial or full sales return and issue a Credit Note (OWNER/MANAGER)",
+        "responses": {
+          "201": {
+            "description": "Credit Note created"
+          },
+          "409": {
+            "description": "Over-return or day closed"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/credit-notes": {
+      "get": {
+        "summary": "List Credit Notes (OWNER/MANAGER; cost stripped for MANAGER)",
+        "responses": {
+          "200": {
+            "description": "Credit Notes list"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/credit-notes/{creditNoteId}": {
+      "get": {
+        "summary": "Get Credit Note detail (OWNER/MANAGER; cost stripped for MANAGER)",
+        "responses": {
+          "200": {
+            "description": "Credit Note detail"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/bills/{billId}/action-request": {
+      "post": {
+        "summary": "Submit staff request to cancel/return a bill (EMPLOYEE own today only)",
+        "responses": {
+          "201": {
+            "description": "Request created"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/bill-action-requests": {
+      "get": {
+        "summary": "List bill cancel/return requests (OWNER/MANAGER)",
+        "responses": {
+          "200": {
+            "description": "Requests list"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/bill-action-requests/{requestId}/dismiss": {
+      "post": {
+        "summary": "Dismiss a pending staff bill action request (OWNER/MANAGER)",
+        "responses": {
+          "200": {
+            "description": "Dismissed"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/cash-close/preview": {
+      "get": {
+        "summary": "Preview Day-End Cash Close drawer breakdown for an IST date (OWNER/MANAGER)",
+        "responses": {
+          "200": {
+            "description": "Preview"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/cash-close": {
+      "post": {
+        "summary": "Close a day and optionally adjust cash drawer variance (OWNER/MANAGER)",
+        "responses": {
+          "201": {
+            "description": "Day closed"
+          },
+          "409": {
+            "description": "Already closed"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/cash-close/{date}/reopen": {
+      "post": {
+        "summary": "Reopen a closed day and reverse variance journal (OWNER only)",
+        "responses": {
+          "200": {
+            "description": "Day reopened"
+          },
+          "403": {
+            "description": "Forbidden for non-OWNER"
+          }
+        }
+      }
+    },
+    "/businesses/{id}/cash-close/history": {
+      "get": {
+        "summary": "List Day-End Cash Close history (OWNER/MANAGER)",
+        "responses": {
+          "200": {
+            "description": "History list"
+          }
+        }
       }
     }
   },

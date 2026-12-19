@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Barcode,
@@ -47,6 +48,7 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
   DEBIT_CARD: "Debit Card",
   CREDIT_CARD: "Credit Card",
   UDHAAR: "Udhaar",
+  STORE_CREDIT: "Store Credit",
 };
 
 const ALL_METHODS: PaymentMethod[] = [
@@ -538,6 +540,11 @@ function PaymentModal({
     });
   }
 
+  const storeCreditPaise = customer?.storeCreditBalance
+    ? (parsePaise(customer.storeCreditBalance) ?? 0n)
+    : 0n;
+  const quickMethods: PaymentMethod[] =
+    storeCreditPaise > 0n ? [...ALL_METHODS, "STORE_CREDIT"] : ALL_METHODS;
   const canSubmit =
     !busy &&
     (grandTotalPaise === 0n || remainingPaise === 0n) &&
@@ -569,14 +576,36 @@ function PaymentModal({
 
         <form onSubmit={handleConfirm} className="auth-form">
           <div className="chip-group" role="group" aria-label="Quick full pay">
-            {ALL_METHODS.map((method) => (
+            {quickMethods.map((method) => (
               <button
                 key={method}
                 type="button"
                 className={`chip ${rows.length === 1 && rows[0].method === method ? "chip-active" : ""}`}
-                onClick={() => setFullMethod(method)}
+                onClick={() => {
+                  if (method === "STORE_CREDIT" && storeCreditPaise < grandTotalPaise) {
+                    const rem = grandTotalPaise - storeCreditPaise;
+                    setRows([
+                      {
+                        key: makeRequestId(),
+                        method: "STORE_CREDIT",
+                        amount: paiseToDecimalString(storeCreditPaise),
+                        reference: "",
+                      },
+                      {
+                        key: makeRequestId(),
+                        method: "CASH",
+                        amount: paiseToDecimalString(rem),
+                        reference: "",
+                      },
+                    ]);
+                  } else {
+                    setFullMethod(method);
+                  }
+                }}
               >
-                {METHOD_LABEL[method]}
+                {method === "STORE_CREDIT"
+                  ? `Use Store Credit (${formatPaiseCompact(storeCreditPaise)})`
+                  : METHOD_LABEL[method]}
               </button>
             ))}
           </div>
@@ -607,7 +636,7 @@ function PaymentModal({
                         )
                       }
                     >
-                      {ALL_METHODS.map((m) => (
+                      {quickMethods.map((m) => (
                         <option key={m} value={m}>
                           {METHOD_LABEL[m]}
                         </option>
@@ -786,6 +815,8 @@ export default function Billing({
   role?: Role;
 }) {
   const isEmployee = role === "EMPLOYEE";
+  const [searchParams] = useSearchParams();
+  const exchangeCustomerId = searchParams.get("exchangeCustomerId");
   const queryClient = useQueryClient();
   const searchRef = useRef<HTMLInputElement>(null);
   const cartSectionRef = useRef<HTMLElement>(null);
@@ -810,6 +841,29 @@ export default function Billing({
     const t = setTimeout(() => setDebouncedQ(searchText.trim()), 180);
     return () => clearTimeout(t);
   }, [searchText]);
+
+  useEffect(() => {
+    if (!exchangeCustomerId || customer) return;
+    let active = true;
+    searchCustomers(businessId, "")
+      .then((res) => {
+        if (!active) return;
+        const found = res.customers.find((c) => c.id === exchangeCustomerId);
+        if (found) {
+          setCustomer(found);
+          setShowExtras(true);
+          setNotice(
+            found.storeCreditBalance && Number(found.storeCreditBalance) > 0
+              ? `Exchange ready for ${found.name} (Store Credit: ${formatInrString(found.storeCreditBalance)}).`
+              : `Exchange ready for ${found.name}.`,
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [businessId, customer, exchangeCustomerId]);
 
   const productsQuery = useQuery({
     queryKey: ["billing-products", businessId, debouncedQ],

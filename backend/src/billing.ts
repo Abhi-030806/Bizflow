@@ -8,6 +8,7 @@ import {
   postJournalEntry,
   type JournalLineInput,
 } from "./accounting.js";
+import { assertDateNotClosed, isCashCloseLockError } from "./cashClose.js";
 
 const HALF_UP = Prisma.Decimal.ROUND_HALF_UP;
 const HUNDRED = new Prisma.Decimal(100);
@@ -76,6 +77,7 @@ const paymentMethodSchema = z.enum([
   "DEBIT_CARD",
   "CREDIT_CARD",
   "UDHAAR",
+  "STORE_CREDIT",
 ]);
 
 const customerCreateSchema = z.strictObject({
@@ -225,11 +227,41 @@ function allocateDiscounts(
 const billInclude = {
   business: { select: { name: true, address: true, phone: true, gstin: true } },
   customer: {
-    select: { id: true, name: true, phone: true, currentBalance: true },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      currentBalance: true,
+      storeCreditBalance: true,
+    },
   },
   createdBy: { select: { id: true, name: true, loginId: true } },
   items: { orderBy: { id: "asc" as const } },
   payments: { orderBy: { createdAt: "asc" as const } },
+  actionRequests: {
+    where: { status: "PENDING" as const },
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+    select: {
+      id: true,
+      reason: true,
+      note: true,
+      status: true,
+      createdAt: true,
+      requestedBy: { select: { id: true, name: true } },
+    },
+  },
+  creditNotes: {
+    orderBy: { issuedAt: "desc" as const },
+    select: {
+      id: true,
+      creditNoteNumber: true,
+      type: true,
+      reason: true,
+      grandTotal: true,
+      issuedAt: true,
+    },
+  },
   settlements: {
     include: {
       ledgerEntry: {
@@ -296,6 +328,13 @@ function formatBillDetail(
     cashTendered: bill.cashTendered?.toFixed(2) ?? null,
     changeReturned: bill.changeReturned?.toFixed(2) ?? null,
     note: bill.note,
+    voidedAt: bill.voidedAt,
+    voidReason: bill.voidReason,
+    pendingRequest: bill.actionRequests?.[0] ?? null,
+    creditNotes: (bill.creditNotes ?? []).map((cn) => ({
+      ...cn,
+      grandTotal: cn.grandTotal.toFixed(2),
+    })),
     createdAt: bill.createdAt,
     createdBy: bill.createdBy,
     billedBy: {
@@ -309,6 +348,7 @@ function formatBillDetail(
           name: bill.customer.name,
           phone: bill.customer.phone,
           currentBalance: bill.customer.currentBalance.toFixed(2),
+          storeCreditBalance: bill.customer.storeCreditBalance.toFixed(2),
         }
       : null,
     items: bill.items.map((item) => {
@@ -324,6 +364,7 @@ function formatBillDetail(
         priceIsTaxInclusiveSnapshot: item.priceIsTaxInclusiveSnapshot,
         unitPriceSnapshot: item.unitPriceSnapshot.toFixed(2),
         qty: formatTrimmed(item.qty),
+        returnedQty: formatTrimmed(item.returnedQty),
         lineDiscountAmount: item.lineDiscountAmount.toFixed(2),
         lineBaseAmount: item.lineBaseAmount.toFixed(2),
         lineGstAmount: item.lineGstAmount.toFixed(2),
@@ -391,6 +432,8 @@ async function recordCustomerPaymentAndSettleBills(
     note,
     targetBillId,
   } = params;
+
+  await assertDateNotClosed(tx, businessId, new Date());
 
   // Idempotency check
   const existing = await tx.customerLedgerEntry.findUnique({
@@ -495,12 +538,12 @@ async function recordCustomerPaymentAndSettleBills(
     },
   });
 
-  // Load open COMPLETED bills for this customer oldest-first (FIFO).
+  // Load open bills (including partially returned) oldest-first (FIFO).
   const openBills = await tx.bill.findMany({
     where: {
       businessId,
       customerId,
-      status: "COMPLETED",
+      status: { in: ["COMPLETED", "PARTIALLY_RETURNED"] },
       amountDue: { gt: ZERO },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -610,7 +653,13 @@ export function attachBillingRoutes(
     const [customers, allDebtors] = await Promise.all([
       db.customer.findMany({
         where,
-        select: { id: true, name: true, phone: true, currentBalance: true },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          currentBalance: true,
+          storeCreditBalance: true,
+        },
         orderBy,
         take: 100,
       }),
@@ -631,6 +680,7 @@ export function attachBillingRoutes(
         name: c.name,
         phone: c.phone,
         currentBalance: c.currentBalance.toFixed(2),
+        storeCreditBalance: c.storeCreditBalance.toFixed(2),
       })),
       summary: {
         totalPending: totalPending.toFixed(2),
@@ -649,6 +699,7 @@ export function attachBillingRoutes(
         name: true,
         phone: true,
         currentBalance: true,
+        storeCreditBalance: true,
         isActive: true,
         createdAt: true,
         updatedAt: true,
@@ -668,6 +719,7 @@ export function attachBillingRoutes(
       customer: {
         ...customer,
         currentBalance: customer.currentBalance.toFixed(2),
+        storeCreditBalance: customer.storeCreditBalance.toFixed(2),
       },
       ledger: ledger.map((e) => ({
         id: e.id,
@@ -718,7 +770,7 @@ export function attachBillingRoutes(
               id: input.billId,
               businessId,
               customerId,
-              status: "COMPLETED",
+              status: { in: ["COMPLETED", "PARTIALLY_RETURNED"] },
             },
             select: { id: true },
           });
@@ -756,6 +808,9 @@ export function attachBillingRoutes(
         outcome.idempotent ? 200 : 201,
       );
     } catch (err) {
+      if (isCashCloseLockError(err)) {
+        return fail(res, err.status, err.code, err.message);
+      }
       if (err instanceof BillingError) {
         return fail(res, err.status, err.code, err.message);
       }
@@ -840,6 +895,9 @@ export function attachBillingRoutes(
         currentBalance: updated.currentBalance.toFixed(2),
       });
     } catch (err) {
+      if (isCashCloseLockError(err)) {
+        return fail(res, err.status, err.code, err.message);
+      }
       if (err instanceof BillingError) {
         return fail(res, err.status, err.code, err.message);
       }
@@ -856,7 +914,7 @@ export function attachBillingRoutes(
         name: input.name,
         phone: input.phone ?? null,
       },
-      select: { id: true, name: true, phone: true, currentBalance: true },
+      select: { id: true, name: true, phone: true, currentBalance: true, storeCreditBalance: true },
     });
     send(
       res,
@@ -865,6 +923,7 @@ export function attachBillingRoutes(
         name: customer.name,
         phone: customer.phone,
         currentBalance: customer.currentBalance.toFixed(2),
+        storeCreditBalance: customer.storeCreditBalance.toFixed(2),
       },
       201,
     );
@@ -906,6 +965,9 @@ export function attachBillingRoutes(
         if (existingBill) {
           return { bill: existingBill, idempotent: true };
         }
+
+        // 1b. Day-end lock check (posts on today's IST date)
+        await assertDateNotClosed(tx, businessId, new Date());
 
         // 2. Load business GST flag and active store products scoped to this business only.
         const biz = await tx.business.findUniqueOrThrow({
@@ -1021,6 +1083,9 @@ export function attachBillingRoutes(
         const udhaarTotal = input.payments
           .filter((p) => p.method === "UDHAAR")
           .reduce((acc, p) => acc.plus(p.amount), ZERO);
+        const storeCreditTotal = input.payments
+          .filter((p) => p.method === "STORE_CREDIT")
+          .reduce((acc, p) => acc.plus(p.amount), ZERO);
 
         let cashTendered: Prisma.Decimal | null = null;
         let changeReturned: Prisma.Decimal | null = null;
@@ -1053,10 +1118,18 @@ export function attachBillingRoutes(
           );
         }
 
+        if (storeCreditTotal.gt(0) && !input.customerId) {
+          throw new BillingError(
+            400,
+            "CUSTOMER_REQUIRED",
+            "Select a customer to use Store Credit.",
+          );
+        }
+
         if (input.customerId) {
           const customer = await tx.customer.findFirst({
             where: { id: input.customerId, businessId, isActive: true },
-            select: { id: true },
+            select: { id: true, storeCreditBalance: true },
           });
           if (!customer) {
             throw new BillingError(
@@ -1064,6 +1137,24 @@ export function attachBillingRoutes(
               "NOT_FOUND",
               "Selected customer was not found.",
             );
+          }
+          if (storeCreditTotal.gt(0)) {
+            const decCredit = await tx.customer.updateMany({
+              where: {
+                id: input.customerId,
+                businessId,
+                isActive: true,
+                storeCreditBalance: { gte: storeCreditTotal },
+              },
+              data: { storeCreditBalance: { decrement: storeCreditTotal } },
+            });
+            if (decCredit.count === 0) {
+              throw new BillingError(
+                409,
+                "INSUFFICIENT_STORE_CREDIT",
+                `Store credit available is only ₹${customer.storeCreditBalance.toFixed(2)}.`,
+              );
+            }
           }
         }
 
@@ -1180,6 +1271,22 @@ export function attachBillingRoutes(
           })),
         });
 
+        // 9b. Record store credit usage ledger entry if applicable.
+        if (storeCreditTotal.gt(0) && input.customerId) {
+          await tx.customerLedgerEntry.create({
+            data: {
+              businessId,
+              customerId: input.customerId,
+              billId: bill.id,
+              entryType: "STORE_CREDIT_USED",
+              amount: storeCreditTotal,
+              paymentMethod: "STORE_CREDIT",
+              note: `Used on ${billNumber}`,
+              createdByUserId: actorId,
+            },
+          });
+        }
+
         // 9. Update Udhaar customer ledger & balance atomically.
         if (udhaarTotal.gt(0) && input.customerId) {
           await tx.customerLedgerEntry.create({
@@ -1205,6 +1312,7 @@ export function attachBillingRoutes(
               name: true,
               phone: true,
               currentBalance: true,
+              storeCreditBalance: true,
             },
           });
           bill.customer = refreshedCustomer;
@@ -1294,6 +1402,9 @@ export function attachBillingRoutes(
         outcome.idempotent ? 200 : 201,
       );
     } catch (err) {
+      if (isCashCloseLockError(err)) {
+        return fail(res, err.status, err.code, err.message);
+      }
       if (err instanceof BillingError) {
         return fail(res, err.status, err.code, err.message);
       }
@@ -1358,6 +1469,12 @@ export function attachBillingRoutes(
           customer: { select: { id: true, name: true, phone: true } },
           createdBy: { select: { id: true, name: true } },
           payments: { select: { method: true, amount: true } },
+          actionRequests: {
+            where: { status: "PENDING" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { id: true, reason: true, status: true, createdAt: true },
+          },
           _count: { select: { items: true } },
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -1436,6 +1553,7 @@ export function attachBillingRoutes(
         amountPaid: b.amountPaid.toFixed(2),
         amountDue: b.amountDue.toFixed(2),
         paymentStatus: b.paymentStatus,
+        pendingRequest: b.actionRequests[0] ?? null,
         discountAmount: b.discountAmount.toFixed(2),
         itemCount: b._count.items,
         createdAt: b.createdAt,
@@ -1561,6 +1679,9 @@ export function attachBillingRoutes(
         outcome.idempotent ? 200 : 201,
       );
     } catch (err) {
+      if (isCashCloseLockError(err)) {
+        return fail(res, err.status, err.code, err.message);
+      }
       if (err instanceof BillingError) {
         return fail(res, err.status, err.code, err.message);
       }

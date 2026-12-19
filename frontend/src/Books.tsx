@@ -16,8 +16,9 @@ import {
   type RatioMetric,
 } from "./api";
 import { formatInrString } from "./gst";
+import { CashCloseHistoryList } from "./CashClose";
 
-type BooksTab = "BALANCE_SHEET" | "PNL" | "RATIOS" | "TRIAL" | "JOURNAL";
+type BooksTab = "BALANCE_SHEET" | "PNL" | "RATIOS" | "DAY_CLOSE" | "TRIAL" | "JOURNAL";
 type RangePreset = "TODAY" | "WEEK" | "DAYS_30" | "MONTH" | "CUSTOM";
 
 const RATIO_STATUS_LABELS: Record<string, string> = {
@@ -93,6 +94,9 @@ const SOURCE_LABELS: Record<JournalSourceType, string> = {
   TRANSFER: "Transfer",
   TAX_PAYMENT: "GST Payment",
   REVERSAL: "Reversal",
+  SALES_RETURN: "Sales Return",
+  SALES_RETURN_COGS: "Return COGS",
+  CASH_CLOSE_VARIANCE: "Cash Variance",
 };
 
 function istDate(offsetDays = 0) {
@@ -499,6 +503,7 @@ export default function Books({
             ["BALANCE_SHEET", "Balance Sheet"],
             ["PNL", "Profit & Loss"],
             ["RATIOS", "Store Ratios"],
+            ["DAY_CLOSE", "Day Close"],
             ["TRIAL", "Trial Balance"],
             ["JOURNAL", "Journal"],
           ] as const
@@ -748,10 +753,33 @@ export default function Books({
                 </p>
               )}
               <div>
-                <div className="bs-row">
-                  <span>Sales Revenue</span>
-                  <strong className="num-col">{formatInrString(pnl.revenue)}</strong>
-                </div>
+                {pnl.salesReturns && Number(pnl.salesReturns) > 0 ? (
+                  <>
+                    <div className="bs-row">
+                      <span>Gross Sales</span>
+                      <strong className="num-col">
+                        {formatInrString(pnl.grossSales ?? pnl.revenue)}
+                      </strong>
+                    </div>
+                    <div className="bs-row">
+                      <span>Less: Sales Returns</span>
+                      <strong className="num-col text-err">
+                        -{formatInrString(pnl.salesReturns)}
+                      </strong>
+                    </div>
+                    <div className="bs-row" style={{ fontWeight: 700 }}>
+                      <span>Net Sales Revenue</span>
+                      <span className="num-col">
+                        {formatInrString(pnl.revenue)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="bs-row">
+                    <span>Sales Revenue</span>
+                    <strong className="num-col">{formatInrString(pnl.revenue)}</strong>
+                  </div>
+                )}
                 <div className="bs-row">
                   <span>Less: Cost of Goods Sold (COGS)</span>
                   <strong className="num-col">-{formatInrString(pnl.cogs)}</strong>
@@ -898,6 +926,15 @@ export default function Books({
               </table>
             </div>
           )}
+        </section>
+      )}
+
+      {tab === "DAY_CLOSE" && (
+        <section aria-labelledby="books-day-close-heading">
+          <h3 id="books-day-close-heading" className="pos-title mb-3">
+            Day-End Cash Close History
+          </h3>
+          <CashCloseHistoryList businessId={businessId} />
         </section>
       )}
 

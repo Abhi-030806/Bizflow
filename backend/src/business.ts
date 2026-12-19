@@ -18,6 +18,8 @@ import { attachInvoiceRoutes } from "./invoices.js";
 import { attachPurchaseRoutes } from "./purchases.js";
 import { attachAccountingRoutes } from "./accounting.js";
 import { attachDashboardRoutes } from "./dashboard.js";
+import { attachReturnRoutes } from "./returns.js";
+import { attachCashCloseRoutes } from "./cashClose.js";
 const profile = z.strictObject({
   name: z.string().trim().min(1).max(120),
   address: z.string().trim().max(500).optional(),
@@ -326,5 +328,7 @@ export function businesses(
   attachPurchaseRoutes(router, db, manager);
   attachAccountingRoutes(router, db, owner);
   attachDashboardRoutes(router, db, owner, manager);
+  attachReturnRoutes(router, db, manager);
+  attachCashCloseRoutes(router, db, owner, manager);
   return router;
 }

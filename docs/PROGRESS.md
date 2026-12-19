@@ -29,8 +29,8 @@ BizFlow is ready for a hands-on tryout in your web browser. All automatic checks
   - **Cannot** see the Home dashboard, profit, shop totals, other staff's bills/expenses, Purchases, Suppliers, or Books.
 
 ### What Passed Automatic Testing
-- Behind-the-scenes server checks: **all passed** (code checks, 6 quick tests, and 9 full database tests covering logins, privacy between shops, billing, stock, expenses, invoices, accounting, ratios, and role locks).
-- Screen/website checks: **all passed** (code checks, 21 screen tests, and final build).
+- Behind-the-scenes server checks: **all passed** (code checks, 6 quick tests, and 10 full database tests covering logins, privacy between shops, billing, stock, expenses, invoices, accounting, ratios, role locks, returns/credit notes, and day-end cash close).
+- Screen/website checks: **all passed** (code checks, 25 screen tests, and final build).
 
 ### What Is Still Pending
 - **Try it yourself in the browser** as Owner, Manager, and Staff (including printing a receipt and trying a barcode scanner).
@@ -86,3 +86,10 @@ BizFlow is ready for a hands-on tryout in your web browser. All automatic checks
 - Removed the separate **Expenses** menu item and placed quick expense boxes right where each person needs them.
 - Moved all **16 Store Ratios** into **Books** so the Home screen stays calm and easy to read.
 - Locked down **Staff** so they only see **Billing**, **My Bills Today**, and read-only **Stock Check**.
+
+### 19 December 2026 — Sprint 1: Void Bills, Returns, Credit Notes & Day-End Cash Close (*Galla* Check)
+- **Void Bills & Sales Returns (Credit Notes):** Owners and Managers can now void full bills or return specific items with sequential financial-year Credit Notes (`CN-2627-0001`), printable receipts, and exact GST reversals.
+- **Good vs. Damaged Returns:** Returning an item in good condition adds it back to sellable stock; marking it **Damaged** keeps shelf stock untouched and records it as stock loss automatically.
+- **Smart Udhaar & Store Credit Exchanges:** Returns automatically reduce unpaid **Udhaar** on that bill first before refunding cash/UPI/card/store credit. **Return & Exchange** issues Store Credit and opens **Billing** ready to apply on the new bill.
+- **Staff Request Flow:** Staff cannot void or refund directly — they can tap **Ask to cancel** on their own bills from today, which shows up in **Needs Attention** for Owner/Manager.
+- **Day-End Cash Close (*Galla* Check):** Added `/cash-close` (via **Close Day** on Home/Operations) with automatic expected drawer math, note-counting helper (`₹500`, `₹200`, ...), **Matched / Short / Extra** status, automatic cash adjustment, date lock (`409`) preventing backdated edits to closed days, and **Owner-only Reopen Day**.

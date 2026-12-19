@@ -8,6 +8,7 @@ import {
   postJournalEntry,
   type JournalLineInput,
 } from "./accounting.js";
+import { assertDateNotClosed, isCashCloseLockError } from "./cashClose.js";
 import { buildIstRangeFilter, parseIstDateBound } from "./invoices.js";
 
 const ZERO = new Prisma.Decimal(0);
@@ -503,6 +504,7 @@ export function attachPurchaseRoutes(
             where: { id: supplierId, businessId, isActive: true },
           });
           if (!supplier) throw new PurchaseError(404, "NOT_FOUND");
+          await assertDateNotClosed(tx, businessId, new Date());
 
           if (input.purchaseId) {
             const p = await tx.purchase.findFirst({
@@ -687,6 +689,9 @@ export function attachPurchaseRoutes(
           outcome.idempotent ? 200 : 201,
         );
       } catch (err) {
+        if (isCashCloseLockError(err)) {
+          return fail(res, err.status, err.code, err.message);
+        }
         if (err instanceof PurchaseError) {
           return fail(res, err.status, err.code, err.message);
         }
@@ -786,6 +791,7 @@ export function attachPurchaseRoutes(
           where: { id: businessId },
           select: { isGstRegistered: true },
         });
+        await assertDateNotClosed(tx, businessId, purchaseDate);
 
         const productIds = Array.from(
           new Set(input.items.map((i) => i.storeProductId)),

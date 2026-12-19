@@ -43,11 +43,16 @@ enum StockReason {
   SALE
   ADJUSTMENT
   DAMAGE
+  SALE_RETURN
+  SALE_RETURN_DAMAGED
 }
 
 enum CustomerLedgerType {
   CREDIT_SALE
   PAYMENT_RECEIVED
+  STORE_CREDIT_ISSUED
+  STORE_CREDIT_USED
+  RETURN_ADJUSTMENT
 }
 
 enum PaymentMethod {
@@ -56,11 +61,53 @@ enum PaymentMethod {
   DEBIT_CARD
   CREDIT_CARD
   UDHAAR
+  STORE_CREDIT
 }
 
 enum BillStatus {
   COMPLETED
   VOIDED
+  PARTIALLY_RETURNED
+  RETURNED
+}
+
+enum CreditNoteType {
+  VOID
+  RETURN
+}
+
+enum ReturnCondition {
+  RESTOCK
+  DAMAGED
+}
+
+enum ReturnReason {
+  WRONG_ITEM
+  WRONG_QTY
+  CHANGED_MIND
+  DAMAGED
+  EXPIRED
+  PRICING_ERROR
+  OTHER
+}
+
+enum RefundMethod {
+  UDHAAR_ADJUST
+  CASH
+  UPI
+  CARD
+  STORE_CREDIT
+}
+
+enum BillRequestStatus {
+  PENDING
+  APPROVED
+  DISMISSED
+}
+
+enum DayCloseStatus {
+  CLOSED
+  REOPENED
 }
 
 enum BillPaymentStatus {
@@ -120,6 +167,9 @@ enum JournalSourceType {
   TRANSFER
   TAX_PAYMENT
   REVERSAL
+  SALES_RETURN
+  SALES_RETURN_COGS
+  CASH_CLOSE_VARIANCE
 }
 
 model User {
@@ -135,6 +185,11 @@ model User {
   createdPurchases             Purchase[]
   createdSupplierLedgerEntries SupplierLedgerEntry[]
   createdJournalEntries        JournalEntry[]
+  createdCreditNotes           CreditNote[]
+  billActionRequestsCreated    BillActionRequest[]   @relation("BillRequestCreatedBy")
+  billActionRequestsResolved   BillActionRequest[]   @relation("BillRequestResolvedBy")
+  dayClosesClosed              DayClose[]            @relation("DayCloseClosedBy")
+  dayClosesReopened            DayClose[]            @relation("DayCloseReopenedBy")
   id                           String                @id @default(uuid()) @db.Uuid
   email                String?               @unique
   loginId              String?               @unique
@@ -163,6 +218,10 @@ model Business {
   purchaseSettlements   PurchaseSettlement[]
   ledgerAccounts        LedgerAccount[]
   journalEntries        JournalEntry[]
+  creditNoteCounters    CreditNoteCounter[]
+  creditNotes           CreditNote[]
+  billActionRequests    BillActionRequest[]
+  dayCloses             DayClose[]
   isGstRegistered       Boolean               @default(false)
   nextBillNumber        Int                   @default(1)
   nextPurchaseNumber    Int                   @default(1)
@@ -304,6 +363,7 @@ model StoreProduct {
   movements                   StockMovement[]
   billItems                   BillItem[]
   purchaseItems               PurchaseItem[]
+  creditNoteItems             CreditNoteItem[]
   createdAt                   DateTime        @default(now())
   updatedAt                   DateTime        @updatedAt
 
@@ -326,6 +386,8 @@ model StockMovement {
   expiryDate         DateTime?
   purchaseId         String?      @db.Uuid
   purchase           Purchase?    @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  creditNoteId       String?      @db.Uuid
+  creditNote         CreditNote?  @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
   createdByUserId    String       @db.Uuid
   createdBy          User         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   createdAt          DateTime     @default(now())
@@ -339,7 +401,8 @@ model Customer {
   business       Business              @relation(fields: [businessId], references: [id], onDelete: Restrict)
   name           String
   phone          String?
-  currentBalance Decimal               @default(0) @db.Decimal(12, 2)
+  currentBalance     Decimal               @default(0) @db.Decimal(12, 2)
+  storeCreditBalance Decimal               @default(0) @db.Decimal(12, 2)
   isActive       Boolean               @default(true)
   ledgerEntries  CustomerLedgerEntry[]
   bills          Bill[]
@@ -392,12 +455,16 @@ model Bill {
   cashTendered    Decimal?              @db.Decimal(12, 2)
   changeReturned  Decimal?              @db.Decimal(12, 2)
   note            String?
+  voidedAt        DateTime?
+  voidReason      String?
   createdByUserId String                @db.Uuid
   createdBy       User                  @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   items           BillItem[]
   payments        BillPayment[]
   ledgerEntries   CustomerLedgerEntry[]
   settlements     BillSettlement[]
+  creditNotes     CreditNote[]
+  actionRequests  BillActionRequest[]
   createdAt       DateTime              @default(now())
 
   @@unique([businessId, billNumber])
@@ -439,11 +506,13 @@ model BillItem {
   priceIsTaxInclusiveSnapshot Boolean
   unitPriceSnapshot           Decimal      @db.Decimal(12, 2)
   unitCostSnapshot            Decimal?     @db.Decimal(12, 2)
-  qty                         Decimal      @db.Decimal(12, 3)
-  lineDiscountAmount          Decimal      @default(0) @db.Decimal(12, 2)
-  lineBaseAmount              Decimal      @db.Decimal(12, 2)
-  lineGstAmount               Decimal      @db.Decimal(12, 2)
-  lineTotal                   Decimal      @db.Decimal(12, 2)
+  qty                         Decimal          @db.Decimal(12, 3)
+  returnedQty                 Decimal          @default(0) @db.Decimal(12, 3)
+  lineDiscountAmount          Decimal          @default(0) @db.Decimal(12, 2)
+  lineBaseAmount              Decimal          @db.Decimal(12, 2)
+  lineGstAmount               Decimal          @db.Decimal(12, 2)
+  lineTotal                   Decimal          @db.Decimal(12, 2)
+  creditNoteItems             CreditNoteItem[]
 }
 
 model BillPayment {
@@ -642,4 +711,146 @@ model JournalLine {
 
   @@index([accountId])
   @@index([journalEntryId])
+}
+
+model CreditNoteCounter {
+  businessId String   @db.Uuid
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  fyCode     String
+  nextNumber Int      @default(1)
+
+  @@id([businessId, fyCode])
+}
+
+model CreditNote {
+  id                    String             @id @default(uuid()) @db.Uuid
+  businessId            String             @db.Uuid
+  business              Business           @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  creditNoteNumber      String
+  fyCode                String
+  originalBillId        String             @db.Uuid
+  originalBill          Bill               @relation(fields: [originalBillId], references: [id], onDelete: Restrict)
+  originalInvoiceNumber String
+  originalBillDate      DateTime
+  type                  CreditNoteType
+  reason                ReturnReason
+  reasonNote            String?
+  subtotal              Decimal            @db.Decimal(12, 2)
+  discountAmount        Decimal            @default(0) @db.Decimal(12, 2)
+  taxableAmount         Decimal            @db.Decimal(12, 2)
+  cgstAmount            Decimal            @db.Decimal(12, 2)
+  sgstAmount            Decimal            @db.Decimal(12, 2)
+  totalGst              Decimal            @db.Decimal(12, 2)
+  grandTotal            Decimal            @db.Decimal(12, 2)
+  idempotencyKey        String?
+  issuedAt              DateTime           @default(now())
+  createdByUserId       String             @db.Uuid
+  createdBy             User               @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  items                 CreditNoteItem[]
+  refunds               CreditNoteRefund[]
+  stockMovements        StockMovement[]
+  createdAt             DateTime           @default(now())
+
+  @@unique([businessId, creditNoteNumber])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, issuedAt])
+  @@index([originalBillId])
+}
+
+model CreditNoteItem {
+  id                  String          @id @default(uuid()) @db.Uuid
+  creditNoteId        String          @db.Uuid
+  creditNote          CreditNote      @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+  billItemId          String          @db.Uuid
+  billItem            BillItem        @relation(fields: [billItemId], references: [id], onDelete: Restrict)
+  storeProductId      String          @db.Uuid
+  storeProduct        StoreProduct    @relation(fields: [storeProductId], references: [id], onDelete: Restrict)
+  productNameSnapshot String
+  brandSnapshot       String?
+  packLabelSnapshot   String?
+  baseUnitSnapshot    BaseUnit
+  gstRatePctSnapshot  Decimal         @db.Decimal(5, 2)
+  qty                 Decimal         @db.Decimal(12, 3)
+  condition           ReturnCondition
+  unitPriceSnapshot   Decimal         @db.Decimal(12, 2)
+  unitCostSnapshot    Decimal?        @db.Decimal(12, 2)
+  discountShare       Decimal         @default(0) @db.Decimal(12, 2)
+  taxableAmount       Decimal         @db.Decimal(12, 2)
+  cgstAmount          Decimal         @db.Decimal(12, 2)
+  sgstAmount          Decimal         @db.Decimal(12, 2)
+  lineTotal           Decimal         @db.Decimal(12, 2)
+
+  @@index([creditNoteId])
+  @@index([billItemId])
+}
+
+model CreditNoteRefund {
+  id           String       @id @default(uuid()) @db.Uuid
+  creditNoteId String       @db.Uuid
+  creditNote   CreditNote   @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+  method       RefundMethod
+  amount       Decimal      @db.Decimal(12, 2)
+  createdAt    DateTime     @default(now())
+
+  @@index([creditNoteId])
+}
+
+model BillActionRequest {
+  id                String            @id @default(uuid()) @db.Uuid
+  businessId        String            @db.Uuid
+  business          Business          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  billId            String            @db.Uuid
+  bill              Bill              @relation(fields: [billId], references: [id], onDelete: Restrict)
+  requestedByUserId String            @db.Uuid
+  requestedBy       User              @relation("BillRequestCreatedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reason            ReturnReason
+  note              String?
+  status            BillRequestStatus @default(PENDING)
+  resolvedByUserId  String?           @db.Uuid
+  resolvedBy        User?             @relation("BillRequestResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: Restrict)
+  resolvedAt        DateTime?
+  resolutionNote    String?
+  createdAt         DateTime          @default(now())
+
+  @@index([businessId, status, createdAt])
+  @@index([billId])
+}
+
+model DayClose {
+  id                     String         @id @default(uuid()) @db.Uuid
+  businessId             String         @db.Uuid
+  business               Business       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  closeDate              String
+  status                 DayCloseStatus @default(CLOSED)
+  openingCash            Decimal        @db.Decimal(12, 2)
+  cashSales              Decimal        @db.Decimal(12, 2)
+  cashUdhaarCollected    Decimal        @db.Decimal(12, 2)
+  cashCapitalAdded       Decimal        @db.Decimal(12, 2)
+  cashExpenses           Decimal        @db.Decimal(12, 2)
+  cashSupplierPayments   Decimal        @db.Decimal(12, 2)
+  cashRefunds            Decimal        @db.Decimal(12, 2)
+  cashDrawings           Decimal        @db.Decimal(12, 2)
+  otherCashAdjustment    Decimal        @default(0) @db.Decimal(12, 2)
+  expectedCash           Decimal        @db.Decimal(12, 2)
+  countedCash            Decimal        @db.Decimal(12, 2)
+  variance               Decimal        @db.Decimal(12, 2)
+  denominationBreakdown  Json?
+  upiCollected           Decimal        @db.Decimal(12, 2)
+  cardCollected          Decimal        @db.Decimal(12, 2)
+  udhaarIssued           Decimal        @db.Decimal(12, 2)
+  billsCount             Int
+  creditNotesCount       Int
+  note                   String?
+  varianceAdjusted       Boolean        @default(false)
+  varianceJournalEntryId String?        @db.Uuid
+  closedByUserId         String         @db.Uuid
+  closedBy               User           @relation("DayCloseClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
+  closedAt               DateTime       @default(now())
+  reopenedByUserId       String?        @db.Uuid
+  reopenedBy             User?          @relation("DayCloseReopenedBy", fields: [reopenedByUserId], references: [id], onDelete: Restrict)
+  reopenedAt             DateTime?
+  reopenReason           String?
+
+  @@unique([businessId, closeDate])
+  @@index([businessId, status, closeDate])
 }

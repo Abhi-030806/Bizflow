@@ -160,15 +160,25 @@ export function OwnerHome({
           ))}
         </div>
         {data && (
-          <Link
-            to="/books"
-            className={
-              data.balanceSheetHealthy.isBalanced ? "pill-balanced" : "pill-warn"
-            }
-            style={{ textDecoration: "none" }}
-          >
-            {data.balanceSheetHealthy.isBalanced ? "Balanced" : "Alert"}
-          </Link>
+          <div className="row" style={{ gap: 8 }}>
+            {data.dayCloseStatus?.yesterdayUnclosed && (
+              <Link to="/cash-close" className="pill-warn" style={{ textDecoration: "none" }}>
+                Yesterday not closed
+              </Link>
+            )}
+            <Link to="/cash-close" className={data.dayCloseStatus?.todayClosed ? "pill-balanced" : "chip chip-sm"} style={{ textDecoration: "none" }}>
+              {data.dayCloseStatus?.todayClosed ? "Day Closed" : "Close Day"}
+            </Link>
+            <Link
+              to="/books"
+              className={
+                data.balanceSheetHealthy.isBalanced ? "pill-balanced" : "pill-warn"
+              }
+              style={{ textDecoration: "none" }}
+            >
+              {data.balanceSheetHealthy.isBalanced ? "Balanced" : "Alert"}
+            </Link>
+          </div>
         )}
       </div>
 
@@ -348,12 +358,35 @@ export function OwnerHome({
                   Full Accounts →
                 </Link>
               </div>
-              <div className="bs-row">
-                <span>Sales</span>
-                <strong className="num-col">
-                  {formatInrCompact(data.profitAndLoss.netSales)}
-                </strong>
-              </div>
+              {isNonZero(data.profitAndLoss.salesReturns ?? "0") ? (
+                <>
+                  <div className="bs-row">
+                    <span>Gross Sales</span>
+                    <strong className="num-col">
+                      {formatInrCompact(data.profitAndLoss.grossSales ?? data.profitAndLoss.netSales)}
+                    </strong>
+                  </div>
+                  <div className="bs-row">
+                    <span>Less: Sales returns</span>
+                    <strong className="num-col text-err">
+                      -{formatInrCompact(data.profitAndLoss.salesReturns)}
+                    </strong>
+                  </div>
+                  <div className="bs-row" style={{ fontWeight: 700 }}>
+                    <span>Net Sales</span>
+                    <span className="num-col">
+                      {formatInrCompact(data.profitAndLoss.netSales)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="bs-row">
+                  <span>Sales</span>
+                  <strong className="num-col">
+                    {formatInrCompact(data.profitAndLoss.netSales)}
+                  </strong>
+                </div>
+              )}
               {isNonZero(data.profitAndLoss.otherIncome) && (
                 <div className="bs-row">
                   <span>Other Income (Stock Gain)</span>
@@ -440,6 +473,14 @@ export function OwnerHome({
                     {formatPaiseCompact(moneyReceived)}
                   </strong>
                 </div>
+                {isNonZero(data.cashFlow.operating.refundsPaid ?? "0") && (
+                  <div className="bs-row">
+                    <span>Refunds paid</span>
+                    <strong className="num-col">
+                      {formatInrCompact(data.cashFlow.operating.refundsPaid)}
+                    </strong>
+                  </div>
+                )}
                 <div className="bs-row">
                   <span>Stock &amp; suppliers paid</span>
                   <strong className="num-col">
@@ -519,6 +560,15 @@ export function OwnerHome({
               Needs Attention
             </h2>
             <div className="alert-list">
+              {(data.alerts.pendingCancelRequestsCount ?? 0) > 0 && (
+                <Link className="alert-row" to="/invoices">
+                  <span>
+                    {pluralize(data.alerts.pendingCancelRequestsCount!, "bill cancel request")}
+                  </span>
+                  <strong className="pill-warn">Review →</strong>
+                </Link>
+              )}
+
               {data.alerts.lowStockCount > 0 && (
                 <Link className="alert-row" to="/inventory">
                   <span>Low-stock items</span>
@@ -577,7 +627,8 @@ export function OwnerHome({
                 data.alerts.lowStockCount === 0 &&
                 data.alerts.deadStockCount === 0 &&
                 data.alerts.unpricedStockCount === 0 &&
-                data.alerts.unpricedSaleItemsCount === 0 && (
+                data.alerts.unpricedSaleItemsCount === 0 &&
+                (data.alerts.pendingCancelRequestsCount ?? 0) === 0 && (
                   <p className="helper-note">All clear today</p>
                 )}
             </div>
@@ -621,13 +672,22 @@ export function ManagerHome({
     <div className="stack">
       <div className="row flex-wrap">
         <small>Today&apos;s counter snapshot</small>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={() => setExpenseFormOpen(!expenseFormOpen)}
-        >
-          <Plus size={14} aria-hidden /> Add Expense
-        </button>
+        <div className="row" style={{ gap: 8 }}>
+          <Link
+            to="/cash-close"
+            className={data?.dayCloseStatus?.todayClosed ? "pill-balanced" : "btn btn-secondary btn-sm"}
+            style={{ textDecoration: "none" }}
+          >
+            {data?.dayCloseStatus?.todayClosed ? "Day Closed" : "Close Day"}
+          </Link>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => setExpenseFormOpen(!expenseFormOpen)}
+          >
+            <Plus size={14} aria-hidden /> Add Expense
+          </button>
+        </div>
       </div>
 
       {toast && (
@@ -752,6 +812,14 @@ export function ManagerHome({
           <section>
             <h2 className="mb-3">Needs Attention</h2>
             <div className="alert-list">
+              {(data.pendingCancelRequestsCount ?? 0) > 0 && (
+                <Link className="alert-row" to="/invoices">
+                  <span>
+                    {pluralize(data.pendingCancelRequestsCount!, "bill cancel request")}
+                  </span>
+                  <strong className="pill-warn">Review →</strong>
+                </Link>
+              )}
               <Link className="alert-row" to="/inventory">
                 <span>Low-stock items</span>
                 <strong>{pluralize(data.lowStockCount, "item")}</strong>

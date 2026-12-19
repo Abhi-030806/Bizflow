@@ -8,6 +8,7 @@ import {
   postJournalEntry,
   reverseJournalEntry,
 } from "./accounting.js";
+import { assertDateNotClosed, isCashCloseLockError } from "./cashClose.js";
 
 const ZERO = new Prisma.Decimal(0);
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -234,6 +235,7 @@ export function attachExpenseRoutes(
 
     try {
       const created = await db.$transaction(async (tx) => {
+        await assertDateNotClosed(tx, businessId, incurredAt);
         const expense = await tx.expense.create({
           data: {
             businessId,
@@ -279,6 +281,9 @@ export function attachExpenseRoutes(
       });
       send(res, formatExpense(created), 201);
     } catch (err) {
+      if (isCashCloseLockError(err)) {
+        return fail(res, err.status, err.code, err.message);
+      }
       if (
         input.clientRequestId &&
         err instanceof Prisma.PrismaClientKnownRequestError &&
@@ -305,58 +310,66 @@ export function attachExpenseRoutes(
     const businessId = res.locals.member.businessId as string;
     const actorId = res.locals.userId as string;
 
-    const result = await db.$transaction(async (tx) => {
-      const existing = await tx.expense.findFirst({
-        where: { id: expenseId, businessId },
-      });
-      if (!existing) return { error: { status: 404, code: "NOT_FOUND" } };
-      if (existing.isVoided) {
-        return {
-          error: {
-            status: 409,
-            code: "ALREADY_VOIDED",
-            message: "This expense is already voided.",
-          },
-        };
-      }
-      const expense = await tx.expense.update({
-        where: { id: expenseId },
-        data: {
-          isVoided: true,
-          voidReason: reason,
-          voidedByUserId: actorId,
-          voidedAt: new Date(),
-        },
-        include: expenseInclude,
-      });
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          actorId,
-          targetId: expenseId,
-          action: "expense.voided",
-        },
-      });
-      const origJournal = await tx.journalEntry.findFirst({
-        where: { businessId, sourceType: "EXPENSE", sourceId: expenseId },
-        orderBy: { createdAt: "desc" },
-      });
-      if (origJournal) {
-        await reverseJournalEntry(tx, {
-          businessId,
-          journalEntryId: origJournal.id,
-          sourceType: "EXPENSE_VOID",
-          sourceId: expenseId,
-          reason: `Voided expense: ${reason}`,
-          createdByUserId: actorId,
+    try {
+      const result = await db.$transaction(async (tx) => {
+        const existing = await tx.expense.findFirst({
+          where: { id: expenseId, businessId },
         });
-      }
-      return { expense };
-    });
+        if (!existing) return { error: { status: 404, code: "NOT_FOUND" } };
+        await assertDateNotClosed(tx, businessId, existing.incurredAt);
+        if (existing.isVoided) {
+          return {
+            error: {
+              status: 409,
+              code: "ALREADY_VOIDED",
+              message: "This expense is already voided.",
+            },
+          };
+        }
+        const expense = await tx.expense.update({
+          where: { id: expenseId },
+          data: {
+            isVoided: true,
+            voidReason: reason,
+            voidedByUserId: actorId,
+            voidedAt: new Date(),
+          },
+          include: expenseInclude,
+        });
+        await tx.auditLog.create({
+          data: {
+            businessId,
+            actorId,
+            targetId: expenseId,
+            action: "expense.voided",
+          },
+        });
+        const origJournal = await tx.journalEntry.findFirst({
+          where: { businessId, sourceType: "EXPENSE", sourceId: expenseId },
+          orderBy: { createdAt: "desc" },
+        });
+        if (origJournal) {
+          await reverseJournalEntry(tx, {
+            businessId,
+            journalEntryId: origJournal.id,
+            sourceType: "EXPENSE_VOID",
+            sourceId: expenseId,
+            reason: `Voided expense: ${reason}`,
+            createdByUserId: actorId,
+          });
+        }
+        return { expense };
+      });
 
-    if ("error" in result && result.error) {
-      return fail(res, result.error.status, result.error.code, result.error.message);
+      if ("error" in result && result.error) {
+        return fail(res, result.error.status, result.error.code, result.error.message);
+      }
+      send(res, formatExpense(result.expense));
+    } catch (err) {
+      if (isCashCloseLockError(err)) {
+        return fail(res, err.status, err.code, err.message);
+      }
+      throw err;
     }
-    send(res, formatExpense(result.expense));
   });
 }

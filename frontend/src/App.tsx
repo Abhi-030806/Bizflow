@@ -32,6 +32,7 @@ import Customers from "./Customers";
 import Invoices from "./Invoices";
 import Purchases from "./Purchases";
 import Books from "./Books";
+import CashClose from "./CashClose";
 import { CreateShopScreen, LoginScreen, RegisterScreen } from "./AuthScreens";
 import {
   errorMessage,
@@ -87,6 +88,7 @@ function pageTitleForPath(pathname: string, role: Role): string {
     return "Purchases";
   if (pathname === "/customers") return "Customers";
   if (pathname === "/books") return "Books";
+  if (pathname === "/cash-close") return "Day Close";
   if (pathname === "/team") return "Team";
   if (pathname === "/settings") return "Settings";
   return role === "MANAGER" ? "Operations" : "Home";
@@ -366,6 +368,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Navigate to="/billing" replace />} />
             <Route path="/home" element={<Navigate to="/billing" replace />} />
+            <Route path="/cash-close" element={<Navigate to="/billing" replace />} />
             <Route
               path="/billing"
               element={
@@ -462,6 +465,12 @@ export default function App() {
             <Route
               path="/expenses"
               element={<Navigate to="/?addExpense=1" replace />}
+            />
+            <Route
+              path="/cash-close"
+              element={
+                <CashClose businessId={activeShop.id} role={role} />
+              }
             />
             <Route
               path="/team"

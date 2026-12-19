@@ -32,15 +32,18 @@ export const DEFAULT_ACCOUNTS: Array<{
   // Liabilities
   { code: "2010", name: "Supplier Payables (AP)", type: "LIABILITY" },
   { code: "2100", name: "Output GST Payable", type: "LIABILITY" },
+  { code: "2200", name: "Customer Store Credit", type: "LIABILITY" },
   // Equity
   { code: "3010", name: "Owner's Capital", type: "EQUITY" },
   { code: "3020", name: "Owner's Drawings", type: "EQUITY" },
   // Income
   { code: "4010", name: "Sales Revenue", type: "INCOME" },
+  { code: "4015", name: "Sales Returns", type: "INCOME" },
   { code: "4020", name: "Inventory Gain / Other Income", type: "INCOME" },
   // Expenses
   { code: "5010", name: "Cost of Goods Sold (COGS)", type: "EXPENSE" },
   { code: "5020", name: "Stock Loss & Shrinkage", type: "EXPENSE" },
+  { code: "5030", name: "Cash Short / Over", type: "EXPENSE" },
   { code: "5110", name: "Tea & Snacks", type: "EXPENSE" },
   { code: "5120", name: "Utilities", type: "EXPENSE" },
   { code: "5130", name: "Delivery & Transport", type: "EXPENSE" },
@@ -68,9 +71,10 @@ export async function ensureDefaultAccounts(tx: TxOrDb, businessId: string) {
 
 export function mapPaymentMethodToAccountCode(method: string): string {
   if (method === "CASH") return "1010";
-  if (method === "UDHAAR") return "1100";
+  if (method === "UDHAAR" || method === "UDHAAR_ADJUST") return "1100";
+  if (method === "STORE_CREDIT") return "2200";
   if (method === "CREDIT") return "2010";
-  return "1020"; // UPI, DEBIT_CARD, CREDIT_CARD
+  return "1020"; // UPI, CARD, DEBIT_CARD, CREDIT_CARD
 }
 
 export function mapExpenseCategoryToAccountCode(
@@ -362,6 +366,9 @@ const journalQuery = z.strictObject({
       "TRANSFER",
       "TAX_PAYMENT",
       "REVERSAL",
+      "SALES_RETURN",
+      "SALES_RETURN_COGS",
+      "CASH_CLOSE_VARIANCE",
     ])
     .optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
@@ -417,6 +424,7 @@ export interface CashFlowStatement {
   operating: {
     cashAndDigitalSales: string;
     udhaarCollected: string;
+    refundsPaid: string;
     purchasesPaid: string;
     suppliersPaid: string;
     operatingExpensesPaid: string;
@@ -550,6 +558,7 @@ export async function getCashFlowStatement(
 
   let cashAndDigitalSales = ZERO;
   let udhaarCollected = ZERO;
+  let refundsPaid = ZERO;
   let purchasesPaid = ZERO;
   let suppliersPaid = ZERO;
   let operatingExpensesPaid = ZERO;
@@ -622,6 +631,9 @@ export async function getCashFlowStatement(
       case "CUSTOMER_PAYMENT":
         udhaarCollected = udhaarCollected.plus(delta);
         break;
+      case "SALES_RETURN":
+        refundsPaid = refundsPaid.plus(delta);
+        break;
       case "PURCHASE":
         purchasesPaid = purchasesPaid.plus(delta);
         break;
@@ -650,6 +662,7 @@ export async function getCashFlowStatement(
 
   const netOperatingCashFlow = cashAndDigitalSales
     .plus(udhaarCollected)
+    .plus(refundsPaid)
     .plus(purchasesPaid)
     .plus(suppliersPaid)
     .plus(operatingExpensesPaid)
@@ -682,6 +695,7 @@ export async function getCashFlowStatement(
       operating: {
         cashAndDigitalSales: cashAndDigitalSales.toFixed(2),
         udhaarCollected: udhaarCollected.toFixed(2),
+        refundsPaid: refundsPaid.toFixed(2),
         purchasesPaid: purchasesPaid.toFixed(2),
         suppliersPaid: suppliersPaid.toFixed(2),
         operatingExpensesPaid: operatingExpensesPaid.toFixed(2),
@@ -722,6 +736,8 @@ export async function computeProfitAndLossData(
   const operatingExpenses: Array<{ code: string; name: string; amount: string }> =
     [];
   let revenue = ZERO;
+  let grossSales = ZERO;
+  let salesReturns = ZERO;
   let netSales = ZERO;
   let otherIncome = ZERO;
   let cogs = ZERO;
@@ -736,8 +752,16 @@ export async function computeProfitAndLossData(
       if (!bal.isZero()) {
         revenueItems.push({ code: a.code, name: a.name, amount: bal.toFixed(2) });
       }
-      if (a.code === "4010") netSales = netSales.plus(bal);
-      else otherIncome = otherIncome.plus(bal);
+      if (a.code === "4010") {
+        grossSales = grossSales.plus(bal);
+        netSales = netSales.plus(bal);
+      } else if (a.code === "4015") {
+        // Contra-revenue: debit balance appears negative in credit - debit.
+        salesReturns = salesReturns.plus(bal.negated());
+        netSales = netSales.plus(bal);
+      } else {
+        otherIncome = otherIncome.plus(bal);
+      }
       revenue = revenue.plus(bal);
     } else if (a.type === "EXPENSE") {
       const bal = t.debit.minus(t.credit);
@@ -764,7 +788,10 @@ export async function computeProfitAndLossData(
     : "0.00";
   const netProfit = grossProfit.minus(totalOpEx);
 
-  const billWhere: Prisma.BillWhereInput = { businessId, status: "COMPLETED" };
+  const billWhere: Prisma.BillWhereInput = {
+    businessId,
+    status: { in: ["COMPLETED", "PARTIALLY_RETURNED", "RETURNED"] },
+  };
   if (dateFilter) billWhere.createdAt = dateFilter;
   const unpricedSaleItemsCount = await db.billItem.count({
     where: {
@@ -776,6 +803,8 @@ export async function computeProfitAndLossData(
   return {
     revenueItems,
     revenue: revenue.toFixed(2),
+    grossSales: grossSales.toFixed(2),
+    salesReturns: salesReturns.toFixed(2),
     netSales: netSales.toFixed(2),
     otherIncome: otherIncome.toFixed(2),
     cogs: cogs.toFixed(2),
@@ -815,7 +844,7 @@ export async function computeBalanceSheetData(
         where: {
           bill: {
             businessId,
-            status: "COMPLETED",
+            status: { in: ["COMPLETED", "PARTIALLY_RETURNED", "RETURNED"] },
             ...(dateFilter ? { createdAt: dateFilter } : {}),
           },
           OR: [{ unitCostSnapshot: null }, { unitCostSnapshot: { lte: ZERO } }],

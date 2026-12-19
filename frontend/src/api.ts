@@ -429,25 +429,61 @@ export type PaymentMethod =
   | "UPI"
   | "DEBIT_CARD"
   | "CREDIT_CARD"
-  | "UDHAAR";
+  | "UDHAAR"
+  | "STORE_CREDIT";
+
+export type BillStatus =
+  | "COMPLETED"
+  | "VOIDED"
+  | "PARTIALLY_RETURNED"
+  | "RETURNED";
+
+export type ReturnReason =
+  | "WRONG_ITEM"
+  | "WRONG_QTY"
+  | "CHANGED_MIND"
+  | "DAMAGED"
+  | "EXPIRED"
+  | "PRICING_ERROR"
+  | "OTHER";
+
+export type ReturnCondition = "RESTOCK" | "DAMAGED";
+export type RefundMethod =
+  | "UDHAAR_ADJUST"
+  | "CASH"
+  | "UPI"
+  | "CARD"
+  | "STORE_CREDIT";
+export type PaidRefundMethod = "CASH" | "UPI" | "CARD" | "STORE_CREDIT";
 
 export interface CustomerSummary {
   id: string;
   name: string;
   phone: string | null;
   currentBalance: string;
+  storeCreditBalance?: string;
 }
 
 export type BillPaymentStatus = "PAID" | "PARTIAL" | "DUE";
 
+export interface PendingBillRequest {
+  id: string;
+  reason: ReturnReason;
+  note?: string | null;
+  status: "PENDING" | "APPROVED" | "DISMISSED";
+  createdAt: string;
+  requestedBy?: { id: string; name: string };
+}
+
 export interface BillSummary {
   id: string;
   billNumber: string;
-  status: "COMPLETED" | "VOIDED";
+  status: BillStatus;
   grandTotal: string;
   amountPaid: string;
   amountDue: string;
   paymentStatus: BillPaymentStatus;
+  pendingRequest?: PendingBillRequest | null;
   discountAmount: string;
   itemCount: number;
   createdAt: string;
@@ -500,7 +536,7 @@ export interface BillDetail {
   };
   billNumber: string;
   clientRequestId: string;
-  status: "COMPLETED" | "VOIDED";
+  status: BillStatus;
   subtotal: string;
   discountType: "FLAT" | "NONE";
   discountAmount: string;
@@ -513,6 +549,17 @@ export interface BillDetail {
   cashTendered: string | null;
   changeReturned: string | null;
   note: string | null;
+  voidedAt?: string | null;
+  voidReason?: string | null;
+  pendingRequest?: PendingBillRequest | null;
+  creditNotes?: Array<{
+    id: string;
+    creditNoteNumber: string;
+    type: "VOID" | "RETURN";
+    reason: ReturnReason;
+    grandTotal: string;
+    issuedAt: string;
+  }>;
   createdAt: string;
   createdBy: { id: string; name: string; loginId: string | null };
   billedBy: { id: string; name: string; role: Role };
@@ -530,6 +577,7 @@ export interface BillDetail {
     unitPriceSnapshot: string;
     unitCostSnapshot?: string | null;
     qty: string;
+    returnedQty?: string;
     lineDiscountAmount: string;
     lineBaseAmount: string;
     lineGstAmount: string;
@@ -1160,7 +1208,10 @@ export type JournalSourceType =
   | "OWNER_DRAWING"
   | "TRANSFER"
   | "TAX_PAYMENT"
-  | "REVERSAL";
+  | "REVERSAL"
+  | "SALES_RETURN"
+  | "SALES_RETURN_COGS"
+  | "CASH_CLOSE_VARIANCE";
 
 export interface AccountingLineItem {
   code: string;
@@ -1195,6 +1246,9 @@ export interface BalanceSheetResponse {
 export interface ProfitAndLossResponse {
   revenueItems: AccountingLineItem[];
   revenue: string;
+  grossSales?: string;
+  salesReturns?: string;
+  netSales?: string;
   cogs: string;
   grossProfit: string;
   grossMarginPct: string;
@@ -1374,6 +1428,7 @@ export interface CashFlowResponse {
   operating: {
     cashAndDigitalSales: string;
     udhaarCollected: string;
+    refundsPaid?: string;
     purchasesPaid: string;
     suppliersPaid: string;
     operatingExpensesPaid: string;
@@ -1446,6 +1501,8 @@ export interface DashboardHomeResponse {
     bankDigitalBalance: string;
   };
   profitAndLoss: {
+    grossSales?: string;
+    salesReturns?: string;
     netSales: string;
     otherIncome: string;
     revenue: string;
@@ -1500,6 +1557,13 @@ export interface DashboardHomeResponse {
     deadStockValue: string;
     unpricedSaleItemsCount: number;
     unpricedStockCount: number;
+    pendingCancelRequestsCount?: number;
+  };
+  dayCloseStatus?: {
+    todayDate: string;
+    todayClosed: boolean;
+    yesterdayDate: string;
+    yesterdayUnclosed: boolean;
   };
 }
 
@@ -1520,6 +1584,13 @@ export interface DashboardOperationsResponse {
   pendingUdhaarTotal: string;
   pendingUdhaarCustomers: number;
   supplierPayableCount: number;
+  pendingCancelRequestsCount?: number;
+  dayCloseStatus?: {
+    todayDate: string;
+    todayClosed: boolean;
+    yesterdayDate: string;
+    yesterdayUnclosed: boolean;
+  };
 }
 
 export interface StaffHomeResponse {
@@ -1581,6 +1652,235 @@ export function getDashboardOperations(businessId: string, date?: string) {
 export function getStaffHome(businessId: string) {
   return apiFetch<StaffHomeResponse>(
     `/api/v1/businesses/${businessId}/dashboard/staff-home`,
+  );
+}
+
+// --- Credit Notes, Void, Returns & Requests ---
+export interface CreditNoteDetail {
+  idempotent: boolean;
+  id: string;
+  creditNoteNumber: string;
+  fyCode: string;
+  originalBillId: string;
+  originalInvoiceNumber: string;
+  originalBillDate: string;
+  type: "VOID" | "RETURN";
+  reason: ReturnReason;
+  reasonNote: string | null;
+  subtotal: string;
+  discountAmount: string;
+  taxableAmount: string;
+  cgstAmount: string;
+  sgstAmount: string;
+  totalGst: string;
+  grandTotal: string;
+  issuedAt: string;
+  createdBy: { id: string; name: string };
+  business: {
+    name: string;
+    address: string | null;
+    phone: string | null;
+    gstin: string | null;
+  };
+  customer: { id: string; name: string; phone: string | null } | null;
+  items: Array<{
+    id: string;
+    billItemId: string;
+    storeProductId: string;
+    productNameSnapshot: string;
+    brandSnapshot: string | null;
+    packLabelSnapshot: string | null;
+    baseUnitSnapshot: BaseUnit;
+    gstRatePctSnapshot: string;
+    qty: string;
+    condition: ReturnCondition;
+    unitPriceSnapshot: string;
+    unitCostSnapshot?: string | null;
+    discountShare: string;
+    taxableAmount: string;
+    cgstAmount: string;
+    sgstAmount: string;
+    lineTotal: string;
+  }>;
+  refunds: Array<{ id: string; method: RefundMethod; amount: string }>;
+}
+
+export function voidBill(
+  businessId: string,
+  billId: string,
+  input: {
+    reason: ReturnReason;
+    reasonNote?: string | null;
+    refundMethod?: PaidRefundMethod;
+    idempotencyKey?: string;
+  },
+) {
+  return apiFetch<CreditNoteDetail>(
+    `/api/v1/businesses/${businessId}/bills/${billId}/void`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+export function createBillReturn(
+  businessId: string,
+  billId: string,
+  input: {
+    reason: ReturnReason;
+    reasonNote?: string | null;
+    items: Array<{
+      billItemId: string;
+      qty: string;
+      condition: ReturnCondition;
+    }>;
+    refundMethod?: PaidRefundMethod;
+    refunds?: Array<{ method: PaidRefundMethod; amount: string }>;
+    idempotencyKey?: string;
+  },
+) {
+  return apiFetch<CreditNoteDetail>(
+    `/api/v1/businesses/${businessId}/bills/${billId}/returns`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+export function listCreditNotes(businessId: string, q?: string) {
+  const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  return apiFetch<CreditNoteDetail[]>(
+    `/api/v1/businesses/${businessId}/credit-notes${qs}`,
+  );
+}
+
+export function requestBillAction(
+  businessId: string,
+  billId: string,
+  input: { reason: ReturnReason; note?: string | null },
+) {
+  return apiFetch<{
+    id: string;
+    billId: string;
+    reason: ReturnReason;
+    note: string | null;
+    status: "PENDING" | "APPROVED" | "DISMISSED";
+  }>(`/api/v1/businesses/${businessId}/bills/${billId}/action-request`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function dismissBillActionRequest(
+  businessId: string,
+  requestId: string,
+  resolutionNote?: string,
+) {
+  return apiFetch<{ id: string; status: "DISMISSED" }>(
+    `/api/v1/businesses/${businessId}/bill-action-requests/${requestId}/dismiss`,
+    { method: "POST", body: JSON.stringify({ resolutionNote: resolutionNote || null }) },
+  );
+}
+
+// --- Day-End Cash Close (Galla Check) ---
+export interface CashClosePreview {
+  date: string;
+  isClosed: boolean;
+  closedRecord: {
+    id: string;
+    status: "CLOSED" | "REOPENED";
+    expectedCash: string;
+    countedCash: string;
+    variance: string;
+    varianceAdjusted: boolean;
+    note: string | null;
+    closedAt: string;
+    closedBy: { id: string; name: string };
+    reopenedAt: string | null;
+    reopenedBy: { id: string; name: string } | null;
+    reopenReason: string | null;
+    denominationBreakdown: Record<string, number> | null;
+  } | null;
+  priorDayDate: string;
+  priorDayUnclosed: boolean;
+  drawer: {
+    openingCash: string;
+    cashSales: string;
+    cashUdhaarCollected: string;
+    cashCapitalAdded: string;
+    cashExpenses: string;
+    cashSupplierPayments: string;
+    cashRefunds: string;
+    cashDrawings: string;
+    otherCashAdjustment: string;
+    expectedCash: string;
+  };
+  reference: {
+    upiCollected: string;
+    cardCollected: string;
+    udhaarIssued: string;
+    billsCount: number;
+    creditNotesCount: number;
+  };
+}
+
+export interface CashCloseHistoryRow {
+  id: string;
+  closeDate: string;
+  status: "CLOSED" | "REOPENED";
+  expectedCash: string;
+  countedCash: string;
+  variance: string;
+  varianceAdjusted: boolean;
+  note: string | null;
+  closedAt: string;
+  closedBy: { id: string; name: string };
+  reopenedAt: string | null;
+  reopenedBy: { id: string; name: string } | null;
+  reopenReason: string | null;
+  upiCollected: string;
+  cardCollected: string;
+  udhaarIssued: string;
+  billsCount: number;
+  creditNotesCount: number;
+}
+
+export function getCashClosePreview(businessId: string, date?: string) {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  return apiFetch<CashClosePreview>(
+    `/api/v1/businesses/${businessId}/cash-close/preview${qs}`,
+  );
+}
+
+export function closeDay(
+  businessId: string,
+  input: {
+    date?: string;
+    countedCash: string;
+    note?: string | null;
+    adjustDrawer?: boolean;
+    denominationBreakdown?: Record<string, number> | null;
+  },
+) {
+  return apiFetch<{
+    id: string;
+    closeDate: string;
+    status: "CLOSED";
+    expectedCash: string;
+    countedCash: string;
+    variance: string;
+  }>(`/api/v1/businesses/${businessId}/cash-close`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function reopenDay(businessId: string, date: string, reason: string) {
+  return apiFetch<{ id: string; closeDate: string; status: "REOPENED" }>(
+    `/api/v1/businesses/${businessId}/cash-close/${encodeURIComponent(date)}/reopen`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+export function getCashCloseHistory(businessId: string) {
+  return apiFetch<CashCloseHistoryRow[]>(
+    `/api/v1/businesses/${businessId}/cash-close/history`,
   );
 }
 
