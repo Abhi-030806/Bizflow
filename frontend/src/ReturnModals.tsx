@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Printer, X } from "lucide-react";
+import { X } from "lucide-react";
+import ReceiptPrintView from "./ReceiptPrintView";
 import {
   createBillReturn,
   errorMessage,
@@ -14,9 +15,7 @@ import {
 } from "./api";
 import {
   formatInrCompact,
-  formatInrString,
   formatProductName,
-  formatQty,
   parsePaise,
   parseQtyMillis,
 } from "./gst";
@@ -59,125 +58,11 @@ export function CreditNotePrintModal({
   onClose: () => void;
 }) {
   return (
-    <div className="modal-backdrop receipt-backdrop" role="presentation" onClick={onClose}>
-      <section
-        className="modal-card receipt-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Credit Note ${note.creditNoteNumber}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div id="printable-receipt" className="receipt-sheet">
-          <div className="receipt-head">
-            <h2>{note.business.name}</h2>
-            <div><strong>CREDIT NOTE</strong></div>
-            <div>{note.creditNoteNumber}</div>
-            {note.business.gstin && <div>GSTIN: {note.business.gstin}</div>}
-          </div>
-          <div className="receipt-meta">
-            <div className="row">
-              <span>Ref Invoice</span>
-              <strong>{note.originalInvoiceNumber}</strong>
-            </div>
-            <div className="row">
-              <span>Original Date</span>
-              <span>
-                {new Date(note.originalBillDate).toLocaleDateString("en-IN", {
-                  timeZone: "Asia/Kolkata",
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                })}
-              </span>
-            </div>
-            <div className="row">
-              <span>Return Date</span>
-              <span>
-                {new Date(note.issuedAt).toLocaleString("en-IN", {
-                  timeZone: "Asia/Kolkata",
-                  day: "2-digit",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
-            </div>
-            <div className="row">
-              <span>Reason</span>
-              <span>{RETURN_REASON_LABEL[note.reason]}</span>
-            </div>
-            {note.customer && (
-              <div className="row">
-                <span>Customer</span>
-                <span>{note.customer.name}</span>
-              </div>
-            )}
-          </div>
-          <table className="receipt-table">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th className="num">Qty</th>
-                <th className="num">Amt</th>
-              </tr>
-            </thead>
-            <tbody>
-              {note.items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    {formatProductName(item.brandSnapshot, item.productNameSnapshot)}
-                    {item.condition === "DAMAGED" && " (Damaged)"}
-                  </td>
-                  <td className="num">
-                    {formatQty(item.qty, item.baseUnitSnapshot)}
-                  </td>
-                  <td className="num">{formatInrString(item.lineTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="receipt-totals">
-            <div className="row">
-              <span>Taxable Value</span>
-              <span>{formatInrString(note.taxableAmount)}</span>
-            </div>
-            <div className="row">
-              <span>CGST</span>
-              <span>{formatInrString(note.cgstAmount)}</span>
-            </div>
-            <div className="row">
-              <span>SGST</span>
-              <span>{formatInrString(note.sgstAmount)}</span>
-            </div>
-            <div className="row receipt-grand">
-              <span>Total Returned</span>
-              <span>{formatInrString(note.grandTotal)}</span>
-            </div>
-          </div>
-          <div className="receipt-payments">
-            {note.refunds.map((r) => (
-              <div key={r.id} className="row">
-                <span>{REFUND_LABELS[r.method] ?? r.method}</span>
-                <strong>{formatInrString(r.amount)}</strong>
-              </div>
-            ))}
-          </div>
-          <div className="receipt-foot">Issued by {note.createdBy.name}</div>
-        </div>
-        <div className="modal-actions no-print mt-3">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => window.print()}
-          >
-            <Printer size={14} aria-hidden /> Print
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onClose}>
-            Done
-          </button>
-        </div>
-      </section>
-    </div>
+    <ReceiptPrintView
+      doc={{ kind: "CREDIT_NOTE", data: note }}
+      closeLabel="Done"
+      onClose={onClose}
+    />
   );
 }
 

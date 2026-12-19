@@ -176,7 +176,18 @@ const dismissRequestSchema = z.strictObject({
 });
 
 const creditNoteInclude = {
-  business: { select: { name: true, address: true, phone: true, gstin: true } },
+  business: {
+    select: {
+      name: true,
+      address: true,
+      phone: true,
+      gstin: true,
+      upiId: true,
+      upiPayeeName: true,
+      receiptFooter: true,
+      defaultPrintFormat: true,
+    },
+  },
   originalBill: {
     select: {
       id: true,

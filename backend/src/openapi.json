@@ -201,6 +201,123 @@
         }
       }
     },
+    "/businesses/{id}/settings": {
+      "get": {
+        "summary": "Public shop receipt and UPI settings (all roles)",
+        "description": "Returns public receipt header metadata, UPI ID/payee name, footer note, and default print paper size. Never returns financial settings or secrets.",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "security": [
+          {
+            "access": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Update shop receipt and UPI settings (OWNER only)",
+        "description": "Strictly restricted to OWNER role (returns 403 for MANAGER and EMPLOYEE). Validates UPI ID, 15-char uppercase GSTIN, and default print format.",
+        "responses": {
+          "200": {
+            "description": "Updated settings"
+          },
+          "400": {
+            "description": "Validation failed"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "security": [
+          {
+            "access": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "address": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 300
+                  },
+                  "phone": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 20
+                  },
+                  "gstin": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^[0-9A-Z]{15}$"
+                  },
+                  "upiId": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^[a-zA-Z0-9.\\-_]{2,256}@[a-zA-Z]{2,64}$"
+                  },
+                  "upiPayeeName": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 120
+                  },
+                  "receiptFooter": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 200
+                  },
+                  "defaultPrintFormat": {
+                    "type": "string",
+                    "enum": ["THERMAL_58", "THERMAL_80", "A4"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ready": {
       "get": {
         "summary": "Database readiness",

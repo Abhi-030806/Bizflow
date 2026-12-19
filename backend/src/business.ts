@@ -239,6 +239,84 @@ export function businesses(
     if (result.status !== 200) return fail(res, result.status, result.code);
     send(res, result.data);
   });
+  const receiptSettingsSelect = {
+    id: true,
+    name: true,
+    address: true,
+    phone: true,
+    gstin: true,
+    upiId: true,
+    upiPayeeName: true,
+    receiptFooter: true,
+    defaultPrintFormat: true,
+  } as const;
+  const UPI_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
+  const GSTIN_REGEX = /^[0-9A-Z]{15}$/;
+  const nullableTrimmed = (max: number) =>
+    z
+      .string()
+      .trim()
+      .max(max)
+      .transform((s) => (s === "" ? null : s))
+      .nullable()
+      .optional();
+  const receiptSettingsPatch = z
+    .strictObject({
+      name: z.string().trim().min(1).max(120).optional(),
+      address: nullableTrimmed(300),
+      phone: nullableTrimmed(20),
+      gstin: z
+        .string()
+        .trim()
+        .transform((s) => (s === "" ? null : s.toUpperCase()))
+        .refine((s) => s === null || GSTIN_REGEX.test(s), "GSTIN must be 15 uppercase alphanumeric characters")
+        .nullable()
+        .optional(),
+      upiId: z
+        .string()
+        .trim()
+        .transform((s) => (s === "" ? null : s))
+        .refine((s) => s === null || UPI_REGEX.test(s), "Invalid UPI ID format (e.g. shop@upi)")
+        .nullable()
+        .optional(),
+      upiPayeeName: nullableTrimmed(120),
+      receiptFooter: nullableTrimmed(200),
+      defaultPrintFormat: z.enum(["THERMAL_58", "THERMAL_80", "A4"]).optional(),
+    })
+    .refine((v) => Object.keys(v).length > 0);
+  router.get("/:id/settings", async (_req, res) => {
+    const biz = await db.business.findUnique({
+      where: { id: res.locals.member.businessId },
+      select: receiptSettingsSelect,
+    });
+    if (!biz) return fail(res, 404, "NOT_FOUND");
+    send(res, {
+      ...biz,
+      upiPayeeName: biz.upiPayeeName ?? biz.name,
+      receiptFooter: biz.receiptFooter ?? "Thank you! Visit again.",
+    });
+  });
+  router.patch("/:id/settings", owner, async (req, res) => {
+    const data = receiptSettingsPatch.parse(req.body);
+    const updated = await db.business.update({
+      where: { id: res.locals.member.businessId },
+      data: {
+        ...data,
+        audits: {
+          create: {
+            actorId: res.locals.userId,
+            action: "business.settings_updated",
+          },
+        },
+      },
+      select: receiptSettingsSelect,
+    });
+    send(res, {
+      ...updated,
+      upiPayeeName: updated.upiPayeeName ?? updated.name,
+      receiptFooter: updated.receiptFooter ?? "Thank you! Visit again.",
+    });
+  });
   router.patch("/:id", owner, async (req, res) => {
     const { locale, ...data } = profile
       .partial()

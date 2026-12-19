@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Barcode,
   CheckCircle2,
+  Clock,
+  Pause,
   Plus,
-  Printer,
   Receipt,
   Search,
   Trash2,
@@ -17,14 +18,26 @@ import {
   createCustomer,
   errorMessage,
   getBill,
+  getShopSettings,
   listBills,
   listProducts,
   searchCustomers,
   type BillDetail,
   type CustomerSummary,
   type PaymentMethod,
+  type ShopSettings,
   type StoreProduct,
 } from "./api";
+import ReceiptPrintView from "./ReceiptPrintView";
+import UpiQrCard from "./UpiQrCard";
+import {
+  MAX_HELD_BILLS,
+  defaultHeldLabel,
+  isHeldOlderThan24h,
+  loadHeldBills,
+  saveHeldBills,
+  type HeldBill,
+} from "./heldBills";
 import {
   computeBillTotals,
   formatGstRate,
@@ -255,157 +268,21 @@ export function ReceiptModal({
   onClose: () => void;
   onNewBill?: () => void;
 }) {
-  const gstPaise = parsePaise(bill.totalGst) ?? 0n;
-  const cgstPaise = gstPaise / 2n;
-  const sgstPaise = gstPaise - cgstPaise;
-  const hasUdhaar = bill.payments.some((p) => p.method === "UDHAAR");
-
   return (
-    <div className="modal-backdrop receipt-backdrop" role="presentation" onClick={onClose}>
-      <section
-        className="modal-card receipt-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="receipt-heading"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div id="printable-receipt" className="receipt-sheet">
-          <div className="receipt-head">
-            <h2 id="receipt-heading">{bill.business.name}</h2>
-            {bill.business.address && <p>{bill.business.address}</p>}
-            {bill.business.phone && <p>Ph: {bill.business.phone}</p>}
-            {bill.business.gstin && <p>GSTIN: {bill.business.gstin}</p>}
-          </div>
-          <div className="receipt-meta">
-            <div className="row">
-              <span>Bill: <strong>{bill.billNumber}</strong></span>
-              <span>{new Date(bill.createdAt).toLocaleString("en-IN")}</span>
-            </div>
-            <div className="row">
-              <span>Cashier: {bill.createdBy.name}</span>
-              {bill.customer && <span>Customer: {bill.customer.name}</span>}
-            </div>
-            {bill.customer?.phone && <div>Phone: {bill.customer.phone}</div>}
-          </div>
-
-          <table className="receipt-table" aria-label="Receipt items">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Qty</th>
-                <th>Rate</th>
-                <th className="num">Amt</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bill.items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <div>
-                      {item.brandSnapshot ? `${item.brandSnapshot} ` : ""}
-                      {item.productNameSnapshot}
-                    </div>
-                    <small>
-                      {item.packLabelSnapshot ?? item.baseUnitSnapshot} · GST{" "}
-                      {item.gstRatePctSnapshot}%{" "}
-                      {item.priceIsTaxInclusiveSnapshot ? "Incl." : "+GST"}
-                    </small>
-                  </td>
-                  <td>{formatQty(item.qty, item.baseUnitSnapshot)}</td>
-                  <td>{formatInrString(item.unitPriceSnapshot)}</td>
-                  <td className="num">{formatInrString(item.lineTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div className="receipt-totals">
-            <div className="row">
-              <span>Subtotal</span>
-              <span>{formatInrString(bill.subtotal)}</span>
-            </div>
-            {(parsePaise(bill.discountAmount) ?? 0n) > 0n && (
-              <div className="row">
-                <span>Discount</span>
-                <span>-{formatInrString(bill.discountAmount)}</span>
-              </div>
-            )}
-            <div className="row">
-              <span>Taxable Value</span>
-              <span>{formatInrString(bill.taxableValue)}</span>
-            </div>
-            <div className="row">
-              <span>CGST</span>
-              <span>{formatPaise(cgstPaise)}</span>
-            </div>
-            <div className="row">
-              <span>SGST</span>
-              <span>{formatPaise(sgstPaise)}</span>
-            </div>
-            <div className="row receipt-grand">
-              <span>Grand Total</span>
-              <span>{formatInrString(bill.grandTotal)}</span>
-            </div>
-          </div>
-
-          <div className="receipt-payments">
-            <strong>Payments</strong>
-            {bill.payments.map((p) => (
-              <div className="row" key={p.id}>
-                <span>
-                  {METHOD_LABEL[p.method]}
-                  {p.reference ? ` (${p.reference})` : ""}
-                </span>
-                <span>{formatInrString(p.amount)}</span>
-              </div>
-            ))}
-            {bill.cashTendered && (
-              <div className="row">
-                <span>Cash received</span>
-                <span>{formatInrString(bill.cashTendered)}</span>
-              </div>
-            )}
-            {bill.changeReturned && (parsePaise(bill.changeReturned) ?? 0n) > 0n && (
-              <div className="row">
-                <span>Change returned</span>
-                <span>{formatInrString(bill.changeReturned)}</span>
-              </div>
-            )}
-          </div>
-
-          {hasUdhaar && bill.customer && (
-            <div className="receipt-udhaar">
-              Updated Udhaar balance: {formatInrString(bill.customer.currentBalance)}
-            </div>
-          )}
-
-          <p className="receipt-foot">Thank you for shopping with us!</p>
-        </div>
-
-        <div className="modal-actions no-print mt-4">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Close
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => window.print()}
-          >
-            <Printer size={15} aria-hidden /> Print Receipt
-          </button>
-          {onNewBill && (
-            <button type="button" className="btn btn-primary" onClick={onNewBill}>
-              New Bill
-            </button>
-          )}
-        </div>
-      </section>
-    </div>
+    <ReceiptPrintView
+      doc={{ kind: "BILL", data: bill }}
+      closeLabel={onNewBill ? "New Bill" : "Close"}
+      onClose={onClose}
+      onAfterClose={onNewBill}
+    />
   );
 }
 
 function PaymentModal({
   businessId,
+  businessName,
+  role,
+  shopSettings,
   grandTotalPaise,
   customer,
   onSelectCustomer,
@@ -415,6 +292,9 @@ function PaymentModal({
   onClose,
 }: {
   businessId: string;
+  businessName: string;
+  role?: Role;
+  shopSettings?: ShopSettings;
   grandTotalPaise: bigint;
   customer: CustomerSummary | null;
   onSelectCustomer: (c: CustomerSummary | null) => void;
@@ -457,6 +337,16 @@ function PaymentModal({
         .reduce((acc, r) => {
           const p = parsePaise(r.amount);
           return p !== null ? acc + p : acc;
+        }, 0n),
+    [rows],
+  );
+  const upiTotalPaise = useMemo(
+    () =>
+      rows
+        .filter((r) => r.method === "UPI")
+        .reduce((acc, r) => {
+          const p = parsePaise(r.amount);
+          return p !== null && p > 0n ? acc + p : acc;
         }, 0n),
     [rows],
   );
@@ -749,6 +639,19 @@ function PaymentModal({
             </div>
           </div>
 
+          {upiTotalPaise > 0n && (
+            <UpiQrCard
+              upiId={shopSettings?.upiId}
+              payeeName={
+                shopSettings?.upiPayeeName || shopSettings?.name || businessName
+              }
+              amountPaise={upiTotalPaise}
+              note={`${businessName} Bill`}
+              role={role}
+              compact
+            />
+          )}
+
           {cashTotalPaise > 0n && (
             <div className="sub-card">
               <label className="field">
@@ -808,11 +711,14 @@ function PaymentModal({
 
 export default function Billing({
   businessId,
+  businessName,
   role,
+  userId = "",
 }: {
   businessId: string;
   businessName: string;
   role?: Role;
+  userId?: string;
 }) {
   const isEmployee = role === "EMPLOYEE";
   const [searchParams] = useSearchParams();
@@ -836,6 +742,24 @@ export default function Billing({
   const [billError, setBillError] = useState("");
   const [receipt, setReceipt] = useState<BillDetail | null>(null);
   const [notice, setNotice] = useState("");
+
+  const [heldBills, setHeldBills] = useState<HeldBill[]>(() =>
+    loadHeldBills(businessId, userId),
+  );
+  const [heldDrawerOpen, setHeldDrawerOpen] = useState(false);
+  const [holdPromptOpen, setHoldPromptOpen] = useState(false);
+  const [holdLabel, setHoldLabel] = useState("");
+  const [replaceTarget, setReplaceTarget] = useState<HeldBill | null>(null);
+
+  useEffect(() => {
+    setHeldBills(loadHeldBills(businessId, userId));
+  }, [businessId, userId]);
+
+  const settingsQuery = useQuery({
+    queryKey: ["shop-settings", businessId],
+    queryFn: () => getShopSettings(businessId),
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(searchText.trim()), 180);
@@ -1006,37 +930,266 @@ export default function Billing({
     setTimeout(() => searchRef.current?.focus(), 50);
   }
 
+  function persistHeld(next: HeldBill[]) {
+    setHeldBills(next);
+    saveHeldBills(businessId, userId, next);
+  }
+
+  function saveCurrentBillToHeld(customLabel?: string) {
+    if (!cart.length) return false;
+    if (heldBills.length >= MAX_HELD_BILLS) {
+      setNotice(`Maximum ${MAX_HELD_BILLS} held bills reached. Resume or discard one first.`);
+      setHoldPromptOpen(false);
+      return false;
+    }
+    const label =
+      customLabel?.trim() || defaultHeldLabel(heldBills.length, customer?.name);
+    const entry: HeldBill = {
+      id: makeRequestId(),
+      label,
+      items: cart.map((line) => ({
+        storeProductId: line.product.id,
+        qty: line.qty,
+        unit: line.product.baseUnit,
+        barcode: line.product.barcode,
+        brandSnapshot: line.product.brand,
+        nameSnapshot: line.product.name,
+        packLabelSnapshot: line.product.packLabel,
+        priceSnapshot: line.product.sellingPrice,
+        gstRatePctSnapshot: line.product.gstRatePct,
+        priceIsTaxInclusiveSnapshot: line.product.priceIsTaxInclusive,
+      })),
+      customer: customer
+        ? {
+            id: customer.id,
+            name: customer.name,
+            phone: customer.phone,
+            currentBalance: customer.currentBalance,
+            storeCreditBalance: customer.storeCreditBalance,
+          }
+        : null,
+      discount,
+      note,
+      createdAt: new Date().toISOString(),
+    };
+    persistHeld([entry, ...heldBills]);
+    setHoldPromptOpen(false);
+    setHoldLabel("");
+    resetDraft();
+    setNotice(`Parked "${label}". Tap Held (${heldBills.length + 1}) anytime to resume.`);
+    return true;
+  }
+
+  async function applyHeldBill(target: HeldBill, alsoHoldCurrent: boolean) {
+    let baseList = heldBills.filter((h) => h.id !== target.id);
+    if (alsoHoldCurrent && cart.length > 0) {
+      const currentEntry: HeldBill = {
+        id: makeRequestId(),
+        label: defaultHeldLabel(baseList.length, customer?.name),
+        items: cart.map((line) => ({
+          storeProductId: line.product.id,
+          qty: line.qty,
+          unit: line.product.baseUnit,
+          barcode: line.product.barcode,
+          brandSnapshot: line.product.brand,
+          nameSnapshot: line.product.name,
+          packLabelSnapshot: line.product.packLabel,
+          priceSnapshot: line.product.sellingPrice,
+          gstRatePctSnapshot: line.product.gstRatePct,
+          priceIsTaxInclusiveSnapshot: line.product.priceIsTaxInclusive,
+        })),
+        customer: customer
+          ? {
+              id: customer.id,
+              name: customer.name,
+              phone: customer.phone,
+              currentBalance: customer.currentBalance,
+              storeCreditBalance: customer.storeCreditBalance,
+            }
+          : null,
+        discount,
+        note,
+        createdAt: new Date().toISOString(),
+      };
+      baseList = [currentEntry, ...baseList].slice(0, MAX_HELD_BILLS);
+    }
+
+    let liveProducts: StoreProduct[] = productsQuery.data ?? [];
+    try {
+      liveProducts = await listProducts(businessId, { includeInactive: true });
+    } catch {
+      // Keep cached query results if refresh fails.
+    }
+    const byId = new Map(liveProducts.map((p) => [p.id, p]));
+    const nextCart: CartLine[] = [];
+    const alerts: string[] = [];
+
+    for (const item of target.items) {
+      const live = byId.get(item.storeProductId);
+      const displayName = formatProductName(item.brandSnapshot, item.nameSnapshot);
+      if (!live || !live.isActive) {
+        alerts.push(`${displayName} is no longer available (removed).`);
+        continue;
+      }
+      const availMillis = parseQtyMillis(live.currentQty) ?? 0n;
+      if (availMillis <= 0n) {
+        alerts.push(`${displayName} is out of stock (removed).`);
+        continue;
+      }
+      let nextQty = item.qty;
+      const wantMillis = parseQtyMillis(item.qty) ?? 0n;
+      if (wantMillis > availMillis) {
+        const whole = availMillis / 1000n;
+        const frac = String(availMillis % 1000n).padStart(3, "0").replace(/0+$/, "");
+        nextQty = frac ? `${whole}.${frac}` : String(whole);
+        alerts.push(
+          `${displayName} stock dropped: qty adjusted to ${formatQty(nextQty, live.baseUnit)}.`,
+        );
+      }
+      const oldP = parsePaise(item.priceSnapshot) ?? 0n;
+      const newP = parsePaise(live.sellingPrice) ?? 0n;
+      if (oldP !== newP) {
+        alerts.push(
+          `${displayName} price changed: ${formatInrString(item.priceSnapshot)} → ${formatInrString(live.sellingPrice)}.`,
+        );
+      }
+      nextCart.push({ product: live, qty: nextQty });
+    }
+
+    setCart(nextCart);
+    setDiscount(target.discount || "");
+    setNote(target.note || "");
+    setCustomer(
+      target.customer
+        ? {
+            id: target.customer.id,
+            name: target.customer.name,
+            phone: target.customer.phone,
+            currentBalance: target.customer.currentBalance,
+            storeCreditBalance: target.customer.storeCreditBalance,
+          }
+        : null,
+    );
+    setShowExtras(Boolean(target.customer || target.discount || target.note));
+    setClientRequestId(makeRequestId());
+    setReplaceTarget(null);
+    setHeldDrawerOpen(false);
+    persistHeld(baseList);
+    setNotice(
+      alerts.length > 0
+        ? `Resumed "${target.label}". Updates: ${alerts.join(" ")}`
+        : `Resumed "${target.label}".`,
+    );
+    setTimeout(() => searchRef.current?.focus(), 50);
+  }
+
+  function requestResumeHeld(target: HeldBill) {
+    if (cart.length > 0) {
+      setReplaceTarget(target);
+      return;
+    }
+    void applyHeldBill(target, false);
+  }
+
   const canProceed =
     cart.length > 0 &&
     stockIssues.size === 0 &&
     !totals.discountInvalid &&
     !totals.lines.some((l) => l.invalid);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const typing =
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === "Escape") {
+        if (receipt) {
+          setReceipt(null);
+          if (view === "COUNTER" && cart.length > 0) resetDraft();
+        } else if (replaceTarget) {
+          setReplaceTarget(null);
+        } else if (holdPromptOpen) {
+          setHoldPromptOpen(false);
+        } else if (heldDrawerOpen) {
+          setHeldDrawerOpen(false);
+        } else if (paymentOpen) {
+          setPaymentOpen(false);
+        }
+        return;
+      }
+
+      if (view !== "COUNTER") return;
+      const modalOpen = Boolean(
+        receipt || replaceTarget || holdPromptOpen || heldDrawerOpen || paymentOpen,
+      );
+
+      if (e.key === "F2" || (e.key === "/" && !typing && !modalOpen)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+      if (e.key === "F4" && !modalOpen && cart.length > 0) {
+        e.preventDefault();
+        setHoldLabel("");
+        setHoldPromptOpen(true);
+        return;
+      }
+      if (e.key === "F8" && !modalOpen && canProceed) {
+        e.preventDefault();
+        setBillError("");
+        setPaymentOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  const heldPill =
+    heldBills.length > 0 ? (
+      <button
+        type="button"
+        className="held-pill"
+        onClick={() => setHeldDrawerOpen(true)}
+      >
+        <Clock size={13} aria-hidden /> Held ({heldBills.length})
+      </button>
+    ) : null;
+
   return (
     <div className="stack">
-      {!isEmployee && (
-        <div className="row flex-wrap">
-          <small>Counter sales &amp; receipts</small>
-          <div className="chip-group" role="tablist" aria-label="Billing view">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === "COUNTER"}
-              className={`chip ${view === "COUNTER" ? "chip-active" : ""}`}
-              onClick={() => setView("COUNTER")}
-            >
-              Counter
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={view === "RECENT"}
-              className={`chip ${view === "RECENT" ? "chip-active" : ""}`}
-              onClick={() => setView("RECENT")}
-            >
-              <Receipt size={14} aria-hidden /> Recent Bills
-            </button>
+      {(!isEmployee || heldPill) && (
+        <div className="row flex-wrap" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 10 }}>
+            {!isEmployee && <small>Counter sales &amp; receipts</small>}
+            {heldPill}
           </div>
+          {!isEmployee && (
+            <div className="chip-group" role="tablist" aria-label="Billing view">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === "COUNTER"}
+                className={`chip ${view === "COUNTER" ? "chip-active" : ""}`}
+                onClick={() => setView("COUNTER")}
+              >
+                Counter
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === "RECENT"}
+                className={`chip ${view === "RECENT" ? "chip-active" : ""}`}
+                onClick={() => setView("RECENT")}
+              >
+                <Receipt size={14} aria-hidden /> Recent Bills
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1065,6 +1218,7 @@ export default function Billing({
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
+              <kbd className="kbd-hint" aria-hidden>F2</kbd>
             </form>
 
             {productsQuery.isLoading ? (
@@ -1124,13 +1278,26 @@ export default function Billing({
                 Current Bill
               </h3>
               {cart.length > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={resetDraft}
-                >
-                  Clear
-                </button>
+                <div className="row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setHoldLabel("");
+                      setHoldPromptOpen(true);
+                    }}
+                  >
+                    <Pause size={13} aria-hidden /> Hold
+                    <kbd className="kbd-hint" aria-hidden>F4</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={resetDraft}
+                  >
+                    Clear
+                  </button>
+                </div>
               )}
             </div>
 
@@ -1334,6 +1501,7 @@ export default function Billing({
                   }}
                 >
                   Proceed to Payment
+                  <kbd className="kbd-hint" aria-hidden>F8</kbd>
                 </button>
               </>
             )}
@@ -1429,6 +1597,9 @@ export default function Billing({
       {paymentOpen && (
         <PaymentModal
           businessId={businessId}
+          businessName={businessName}
+          role={role}
+          shopSettings={settingsQuery.data}
           grandTotalPaise={totals.grandTotalPaise}
           customer={customer}
           onSelectCustomer={setCustomer}
@@ -1439,9 +1610,220 @@ export default function Billing({
         />
       )}
 
+      {holdPromptOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setHoldPromptOpen(false)}
+        >
+          <section
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hold-bill-heading"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="row mb-3">
+              <h2 id="hold-bill-heading">Hold Current Bill</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                aria-label="Close"
+                onClick={() => setHoldPromptOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <form
+              className="auth-form"
+              style={{ marginTop: 0 }}
+              onSubmit={(e: FormEvent) => {
+                e.preventDefault();
+                saveCurrentBillToHeld(holdLabel);
+              }}
+            >
+              <label className="field">
+                <span>Quick label (optional)</span>
+                <input
+                  autoFocus
+                  value={holdLabel}
+                  onChange={(e) => setHoldLabel(e.target.value)}
+                  placeholder={defaultHeldLabel(heldBills.length, customer?.name)}
+                />
+              </label>
+              <p className="meta-line">
+                Stock is not locked while a bill is held. Prices &amp; stock are
+                checked again when you resume.
+              </p>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setHoldPromptOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Save to Held
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {heldDrawerOpen && (
+        <div
+          className="drawer-backdrop"
+          role="presentation"
+          onClick={() => setHeldDrawerOpen(false)}
+        >
+          <aside
+            className="side-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Held bills"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="row mb-3">
+              <h2>Held Bills ({heldBills.length})</h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                aria-label="Close held bills"
+                onClick={() => setHeldDrawerOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {!heldBills.length ? (
+              <p className="empty-box">No held bills right now.</p>
+            ) : (
+              <div className="timeline">
+                {heldBills.map((h) => {
+                  const snapTotals = computeBillTotals(
+                    h.items.map((it) => ({
+                      unitPrice: it.priceSnapshot,
+                      qty: it.qty,
+                      gstRatePct: it.gstRatePctSnapshot,
+                      priceIsTaxInclusive: it.priceIsTaxInclusiveSnapshot,
+                    })),
+                    h.discount,
+                  );
+                  const old = isHeldOlderThan24h(h.createdAt);
+                  return (
+                    <div key={h.id} className="timeline-row">
+                      <div style={{ minWidth: 0 }}>
+                        <strong>{h.label}</strong>
+                        <div className="meta-line">
+                          {pluralize(h.items.length, "item")} ·{" "}
+                          {formatPaise(snapTotals.grandTotalPaise)}
+                          {h.customer ? ` · ${h.customer.name}` : ""}
+                        </div>
+                        <div className="meta-line">
+                          {new Date(h.createdAt).toLocaleTimeString("en-IN", {
+                            timeZone: "Asia/Kolkata",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                          {old && " · Parked over 24h ago"}
+                        </div>
+                      </div>
+                      <div className="row" style={{ gap: 6, flex: "none" }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => requestResumeHeld(h)}
+                        >
+                          Resume
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          aria-label={`Discard ${h.label}`}
+                          onClick={() =>
+                            persistHeld(heldBills.filter((x) => x.id !== h.id))
+                          }
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {replaceTarget && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setReplaceTarget(null)}
+        >
+          <section
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="replace-cart-heading"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="replace-cart-heading" className="mb-2">
+              Current cart is not empty
+            </h2>
+            <p className="meta-line mb-3">
+              What should happen to the items currently in your bill before
+              resuming <strong>{replaceTarget.label}</strong>?
+            </p>
+            <div className="modal-actions flex-wrap">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setReplaceTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void applyHeldBill(replaceTarget, false)}
+              >
+                Replace cart
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void applyHeldBill(replaceTarget, true)}
+              >
+                Hold current bill first
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {receipt && (
         <ReceiptModal
-          bill={receipt}
+          bill={{
+            ...receipt,
+            business: {
+              ...receipt.business,
+              upiId: receipt.business.upiId ?? settingsQuery.data?.upiId ?? null,
+              upiPayeeName:
+                receipt.business.upiPayeeName ??
+                settingsQuery.data?.upiPayeeName ??
+                null,
+              receiptFooter:
+                receipt.business.receiptFooter ??
+                settingsQuery.data?.receiptFooter ??
+                null,
+              defaultPrintFormat:
+                receipt.business.defaultPrintFormat ??
+                settingsQuery.data?.defaultPrintFormat,
+            },
+          }}
           onClose={() => {
             setReceipt(null);
             if (view === "COUNTER" && cart.length > 0) resetDraft();

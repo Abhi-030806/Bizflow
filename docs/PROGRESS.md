@@ -29,8 +29,8 @@ BizFlow is ready for a hands-on tryout in your web browser. All automatic checks
   - **Cannot** see the Home dashboard, profit, shop totals, other staff's bills/expenses, Purchases, Suppliers, or Books.
 
 ### What Passed Automatic Testing
-- Behind-the-scenes server checks: **all passed** (code checks, 6 quick tests, and 10 full database tests covering logins, privacy between shops, billing, stock, expenses, invoices, accounting, ratios, role locks, returns/credit notes, and day-end cash close).
-- Screen/website checks: **all passed** (code checks, 25 screen tests, and final build).
+- **Behind-the-scenes server checks:** **all passed** (code checks, 6 quick tests, and 11 full database tests covering logins, privacy between shops, billing, stock, expenses, invoices, accounting, ratios, role locks, returns/credit notes, day-end cash close, and shop/UPI settings).
+- **Screen/website checks:** **all passed** (code checks, 32 screen tests, and final build).
 
 ### What Is Still Pending
 - **Try it yourself in the browser** as Owner, Manager, and Staff (including printing a receipt and trying a barcode scanner).
@@ -93,3 +93,10 @@ BizFlow is ready for a hands-on tryout in your web browser. All automatic checks
 - **Smart Udhaar & Store Credit Exchanges:** Returns automatically reduce unpaid **Udhaar** on that bill first before refunding cash/UPI/card/store credit. **Return & Exchange** issues Store Credit and opens **Billing** ready to apply on the new bill.
 - **Staff Request Flow:** Staff cannot void or refund directly — they can tap **Ask to cancel** on their own bills from today, which shows up in **Needs Attention** for Owner/Manager.
 - **Day-End Cash Close (*Galla* Check):** Added `/cash-close` (via **Close Day** on Home/Operations) with automatic expected drawer math, note-counting helper (`₹500`, `₹200`, ...), **Matched / Short / Extra** status, automatic cash adjustment, date lock (`409`) preventing backdated edits to closed days, and **Owner-only Reopen Day**.
+
+### 19 December 2026 — Sprint 2: Counter Speed & Customer Finish
+- **Hold / Park Bill:** Staff and Owners can pause a bill with an optional note (**Hold** / `F4`), see a soft-amber **Held (N)** pill, and safely resume later (up to 10 drafts per shop & user). Holding does not lock stock; resuming checks live price, stock, and availability and warns before overwriting a non-empty cart.
+- **Shop & Receipt Settings + Dynamic UPI QR:** Added an **Owner-only** **Settings** page (gear icon in the top header) for shop address, phone, GSTIN, UPI ID, payee name, footer note, and default print size (`58mm` / `80mm` / `A4`) with a live `₹1.00` test QR preview. Managers and Staff can read public settings for billing/receipts but get blocked (`403`) from editing them. Inside **Billing → Payment**, selecting **UPI** renders a local offline QR code that updates live to match the exact **UPI split amount**.
+- **Thermal (`58mm` / `80mm`) & `A4` Print Layouts:** Bills, Invoices, **My Bills Today**, and Credit Notes share one printable view with a paper-size switcher remembered on the device, proper `@page` rules, GST slab breakdown, and amount in words + signature line on **A4** (never prints purchase cost or profit).
+- **One-Tap WhatsApp Share & Copy Text:** Post-checkout receipts, invoice details, Credit Notes, and **My Bills Today** offer **WhatsApp** share (with optional phone prompt when missing) and **Copy Text**; long bills cap at 18 items, and Udhaar + UPI ID appear only when money is still due.
+- **Counter Keyboard Shortcuts:** Added quiet desktop hints for `F2` / `/` (focus item search/barcode), `F4` (hold bill), `F8` (open Payment), and `Esc` (close topmost dialog/drawer).

@@ -110,6 +110,12 @@ enum DayCloseStatus {
   REOPENED
 }
 
+enum PrintFormat {
+  THERMAL_58
+  THERMAL_80
+  A4
+}
+
 enum BillPaymentStatus {
   PAID
   PARTIAL
@@ -230,6 +236,10 @@ model Business {
   address               String?
   phone                 String?
   gstin                 String?
+  upiId                 String?
+  upiPayeeName          String?
+  receiptFooter         String?               @default("Thank you! Visit again.")
+  defaultPrintFormat    PrintFormat           @default(THERMAL_80)
   members               BusinessMember[]
   settings              BusinessSettings?
   archivedAt            DateTime?

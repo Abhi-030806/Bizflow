@@ -20,6 +20,7 @@ import {
   LogOut,
   PanelLeft,
   Menu,
+  Settings,
   X,
   UserCog,
   type LucideIcon,
@@ -33,6 +34,7 @@ import Invoices from "./Invoices";
 import Purchases from "./Purchases";
 import Books from "./Books";
 import CashClose from "./CashClose";
+import ShopSettings from "./ShopSettings";
 import { CreateShopScreen, LoginScreen, RegisterScreen } from "./AuthScreens";
 import {
   errorMessage,
@@ -358,6 +360,16 @@ export default function App() {
                 ))}
               </select>
             )}
+            {role === "OWNER" && (
+              <Link
+                to="/settings"
+                className="header-icon-link"
+                aria-label="Shop & Receipt Settings"
+                title="Shop & Receipt Settings"
+              >
+                <Settings size={16} aria-hidden />
+              </Link>
+            )}
             <span className="avatar" title={`${user.name} (${role})`}>
               {initials(user.name)}
             </span>
@@ -376,6 +388,7 @@ export default function App() {
                   businessId={activeShop.id}
                   businessName={activeShop.name}
                   role={role}
+                  userId={user.id}
                 />
               }
             />
@@ -449,6 +462,7 @@ export default function App() {
                   businessId={activeShop.id}
                   businessName={activeShop.name}
                   role={role}
+                  userId={user.id}
                 />
               }
             />
@@ -531,6 +545,12 @@ export default function App() {
                     businessName={activeShop.name}
                   />
                 }
+              />
+            )}
+            {role === "OWNER" && (
+              <Route
+                path="/settings"
+                element={<ShopSettings businessId={activeShop.id} />}
               />
             )}
             {managementLinks.map(([path, label]) => (

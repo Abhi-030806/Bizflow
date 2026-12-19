@@ -524,6 +524,43 @@ export interface BillSettlementRow {
   collectedBy: { id: string; name: string };
 }
 
+export type PrintFormat = "THERMAL_58" | "THERMAL_80" | "A4";
+
+export interface ShopSettings {
+  id: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  gstin: string | null;
+  upiId: string | null;
+  upiPayeeName: string;
+  receiptFooter: string;
+  defaultPrintFormat: PrintFormat;
+}
+
+export function getShopSettings(businessId: string) {
+  return apiFetch<ShopSettings>(`/api/v1/businesses/${businessId}/settings`);
+}
+
+export function updateShopSettings(
+  businessId: string,
+  input: Partial<{
+    name: string;
+    address: string | null;
+    phone: string | null;
+    gstin: string | null;
+    upiId: string | null;
+    upiPayeeName: string | null;
+    receiptFooter: string | null;
+    defaultPrintFormat: PrintFormat;
+  }>,
+) {
+  return apiFetch<ShopSettings>(`/api/v1/businesses/${businessId}/settings`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 export interface BillDetail {
   idempotent: boolean;
   id: string;
@@ -533,6 +570,10 @@ export interface BillDetail {
     address: string | null;
     phone: string | null;
     gstin: string | null;
+    upiId?: string | null;
+    upiPayeeName?: string | null;
+    receiptFooter?: string | null;
+    defaultPrintFormat?: PrintFormat;
   };
   billNumber: string;
   clientRequestId: string;
@@ -1681,6 +1722,10 @@ export interface CreditNoteDetail {
     address: string | null;
     phone: string | null;
     gstin: string | null;
+    upiId?: string | null;
+    upiPayeeName?: string | null;
+    receiptFooter?: string | null;
+    defaultPrintFormat?: PrintFormat;
   };
   customer: { id: string; name: string; phone: string | null } | null;
   items: Array<{
