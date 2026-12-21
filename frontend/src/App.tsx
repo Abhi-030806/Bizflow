@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -25,16 +25,29 @@ import {
   UserCog,
   type LucideIcon,
 } from "lucide-react";
-import { OwnerHome, ManagerHome } from "./Home";
-import TeamStaff from "./TeamStaff";
-import Inventory from "./Inventory";
-import Billing from "./Billing";
-import Customers from "./Customers";
-import Invoices from "./Invoices";
-import Purchases from "./Purchases";
-import Books from "./Books";
-import CashClose from "./CashClose";
-import ShopSettings from "./ShopSettings";
+const OwnerHome = lazy(() =>
+  import("./Home").then((m) => ({ default: m.OwnerHome })),
+);
+const ManagerHome = lazy(() =>
+  import("./Home").then((m) => ({ default: m.ManagerHome })),
+);
+const TeamStaff = lazy(() => import("./TeamStaff"));
+const Inventory = lazy(() => import("./Inventory"));
+const Billing = lazy(() => import("./Billing"));
+const Customers = lazy(() => import("./Customers"));
+const Invoices = lazy(() => import("./Invoices"));
+const Purchases = lazy(() => import("./Purchases"));
+const Books = lazy(() => import("./Books"));
+const CashClose = lazy(() => import("./CashClose"));
+const ShopSettings = lazy(() => import("./ShopSettings"));
+
+function PageLoadingFallback() {
+  return (
+    <section className="empty-box" role="status" aria-live="polite">
+      Loading…
+    </section>
+  );
+}
 import { CreateShopScreen, LoginScreen, RegisterScreen } from "./AuthScreens";
 import {
   errorMessage,
@@ -376,6 +389,7 @@ export default function App() {
           </div>
         </header>
 
+        <Suspense fallback={<PageLoadingFallback />}>
         {isEmployee ? (
           <Routes>
             <Route path="/" element={<Navigate to="/billing" replace />} />
@@ -580,6 +594,7 @@ export default function App() {
             />
           </Routes>
         )}
+        </Suspense>
 
         <footer>
           {isEmployee
