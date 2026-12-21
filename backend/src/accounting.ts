@@ -380,19 +380,21 @@ export async function getAccountTotals(
   businessId: string,
   dateFilter?: Prisma.DateTimeFilter,
 ) {
-  const accounts = await db.ledgerAccount.findMany({
-    where: { businessId },
-    orderBy: { code: "asc" },
-  });
-  const lines = await db.journalLine.findMany({
-    where: {
-      journalEntry: {
-        businessId,
-        ...(dateFilter ? { entryDate: dateFilter } : {}),
+  const [accounts, lines] = await Promise.all([
+    db.ledgerAccount.findMany({
+      where: { businessId },
+      orderBy: { code: "asc" },
+    }),
+    db.journalLine.findMany({
+      where: {
+        journalEntry: {
+          businessId,
+          ...(dateFilter ? { entryDate: dateFilter } : {}),
+        },
       },
-    },
-    select: { accountId: true, debit: true, credit: true },
-  });
+      select: { accountId: true, debit: true, credit: true },
+    }),
+  ]);
 
   const totals = new Map<
     string,
@@ -730,7 +732,20 @@ export async function computeProfitAndLossData(
   dateFilter?: Prisma.DateTimeFilter,
 ) {
   await ensureDefaultAccounts(db, businessId);
-  const { accounts, totals } = await getAccountTotals(db, businessId, dateFilter);
+  const billWhere: Prisma.BillWhereInput = {
+    businessId,
+    status: { in: ["COMPLETED", "PARTIALLY_RETURNED", "RETURNED"] },
+  };
+  if (dateFilter) billWhere.createdAt = dateFilter;
+  const [{ accounts, totals }, unpricedSaleItemsCount] = await Promise.all([
+    getAccountTotals(db, businessId, dateFilter),
+    db.billItem.count({
+      where: {
+        bill: billWhere,
+        OR: [{ unitCostSnapshot: null }, { unitCostSnapshot: { lte: ZERO } }],
+      },
+    }),
+  ]);
 
   const revenueItems: Array<{ code: string; name: string; amount: string }> = [];
   const operatingExpenses: Array<{ code: string; name: string; amount: string }> =
@@ -787,18 +802,6 @@ export async function computeProfitAndLossData(
     ? grossProfit.mul(100).div(revenue).toDecimalPlaces(2, HALF_UP).toFixed(2)
     : "0.00";
   const netProfit = grossProfit.minus(totalOpEx);
-
-  const billWhere: Prisma.BillWhereInput = {
-    businessId,
-    status: { in: ["COMPLETED", "PARTIALLY_RETURNED", "RETURNED"] },
-  };
-  if (dateFilter) billWhere.createdAt = dateFilter;
-  const unpricedSaleItemsCount = await db.billItem.count({
-    where: {
-      bill: billWhere,
-      OR: [{ unitCostSnapshot: null }, { unitCostSnapshot: { lte: ZERO } }],
-    },
-  });
 
   return {
     revenueItems,

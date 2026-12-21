@@ -127,6 +127,9 @@ export function attachDashboardRoutes(
     const openingFilter: Prisma.DateTimeFilter = { lt: startUtc };
 
     const todayStart = istDayStart();
+    const todayKey = formatIstDateKey(new Date());
+    const yesterdayStart = new Date(todayStart.getTime() - DAY_MS);
+    const yesterdayKey = formatIstDateKey(yesterdayStart);
     const overdueCutoff = new Date(todayStart.getTime() - 30 * DAY_MS);
     const deadStockCutoff = new Date(todayStart.getTime() - 60 * DAY_MS);
 
@@ -143,6 +146,10 @@ export function attachDashboardRoutes(
       products,
       recentSaleMovements,
       periodEntries,
+      pendingCancelRequestsCount,
+      todayClose,
+      yesterdayClose,
+      yesterdayBillsCount,
     ] = await Promise.all([
       getCashFlowStatement(db, businessId, fromKey, toKey),
       computeProfitAndLossData(db, businessId, periodFilter),
@@ -210,6 +217,23 @@ export function attachDashboardRoutes(
               account: { select: { code: true, type: true } },
             },
           },
+        },
+      }),
+      db.billActionRequest.count({
+        where: { businessId, status: "PENDING" },
+      }),
+      db.dayClose.findUnique({
+        where: { businessId_closeDate: { businessId, closeDate: todayKey } },
+        select: { status: true },
+      }),
+      db.dayClose.findUnique({
+        where: { businessId_closeDate: { businessId, closeDate: yesterdayKey } },
+        select: { status: true },
+      }),
+      db.bill.count({
+        where: {
+          businessId,
+          createdAt: { gte: yesterdayStart, lt: todayStart },
         },
       }),
     ]);
@@ -624,36 +648,16 @@ export function attachDashboardRoutes(
         deadStockValue: deadStockValue.toFixed(2),
         unpricedSaleItemsCount: pnl.unpricedSaleItemsCount,
         unpricedStockCount,
-        pendingCancelRequestsCount: await db.billActionRequest.count({
-          where: { businessId, status: "PENDING" },
-        }),
+        pendingCancelRequestsCount,
       },
-      dayCloseStatus: await (async () => {
-        const tKey = formatIstDateKey(new Date());
-        const yKey = formatIstDateKey(new Date(todayStart.getTime() - DAY_MS));
-        const [todayClose, yClose, yBills] = await Promise.all([
-          db.dayClose.findUnique({
-            where: { businessId_closeDate: { businessId, closeDate: tKey } },
-            select: { status: true },
-          }),
-          db.dayClose.findUnique({
-            where: { businessId_closeDate: { businessId, closeDate: yKey } },
-            select: { status: true },
-          }),
-          db.bill.count({
-            where: {
-              businessId,
-              createdAt: { gte: new Date(todayStart.getTime() - DAY_MS), lt: todayStart },
-            },
-          }),
-        ]);
-        return {
-          todayDate: tKey,
-          todayClosed: todayClose?.status === "CLOSED",
-          yesterdayDate: yKey,
-          yesterdayUnclosed: yBills > 0 && (!yClose || yClose.status !== "CLOSED"),
-        };
-      })(),
+      dayCloseStatus: {
+        todayDate: todayKey,
+        todayClosed: todayClose?.status === "CLOSED",
+        yesterdayDate: yesterdayKey,
+        yesterdayUnclosed:
+          yesterdayBillsCount > 0 &&
+          (!yesterdayClose || yesterdayClose.status !== "CLOSED"),
+      },
     });
   });
 
@@ -669,6 +673,8 @@ export function attachDashboardRoutes(
       return fail(res, 400, "INVALID_INPUT", "Invalid date.");
     }
     const dayFilter: Prisma.DateTimeFilter = { gte: startUtc, lt: endUtc };
+    const yStart = new Date(startUtc.getTime() - DAY_MS);
+    const yKey = formatIstDateKey(yStart);
 
     const [
       bills,
@@ -677,6 +683,10 @@ export function attachDashboardRoutes(
       products,
       customersDue,
       suppliersCount,
+      pendingCancelRequestsCount,
+      todayClose,
+      yClose,
+      yBills,
     ] = await Promise.all([
       db.bill.findMany({
         where: {
@@ -707,6 +717,20 @@ export function attachDashboardRoutes(
       }),
       db.supplier.count({
         where: { businessId, isActive: true, currentPayable: { gt: ZERO } },
+      }),
+      db.billActionRequest.count({
+        where: { businessId, status: "PENDING" },
+      }),
+      db.dayClose.findUnique({
+        where: { businessId_closeDate: { businessId, closeDate: dateStr } },
+        select: { status: true },
+      }),
+      db.dayClose.findUnique({
+        where: { businessId_closeDate: { businessId, closeDate: yKey } },
+        select: { status: true },
+      }),
+      db.bill.count({
+        where: { businessId, createdAt: { gte: yStart, lt: startUtc } },
       }),
     ]);
 
@@ -757,32 +781,13 @@ export function attachDashboardRoutes(
       pendingUdhaarTotal: pendingUdhaarTotal.toFixed(2),
       pendingUdhaarCustomers: customersDue.length,
       supplierPayableCount: suppliersCount,
-      pendingCancelRequestsCount: await db.billActionRequest.count({
-        where: { businessId, status: "PENDING" },
-      }),
-      dayCloseStatus: await (async () => {
-        const yStart = new Date(startUtc.getTime() - DAY_MS);
-        const yKey = formatIstDateKey(yStart);
-        const [todayClose, yClose, yBills] = await Promise.all([
-          db.dayClose.findUnique({
-            where: { businessId_closeDate: { businessId, closeDate: dateStr } },
-            select: { status: true },
-          }),
-          db.dayClose.findUnique({
-            where: { businessId_closeDate: { businessId, closeDate: yKey } },
-            select: { status: true },
-          }),
-          db.bill.count({
-            where: { businessId, createdAt: { gte: yStart, lt: startUtc } },
-          }),
-        ]);
-        return {
-          todayDate: dateStr,
-          todayClosed: todayClose?.status === "CLOSED",
-          yesterdayDate: yKey,
-          yesterdayUnclosed: yBills > 0 && (!yClose || yClose.status !== "CLOSED"),
-        };
-      })(),
+      pendingCancelRequestsCount,
+      dayCloseStatus: {
+        todayDate: dateStr,
+        todayClosed: todayClose?.status === "CLOSED",
+        yesterdayDate: yKey,
+        yesterdayUnclosed: yBills > 0 && (!yClose || yClose.status !== "CLOSED"),
+      },
     });
   });
 

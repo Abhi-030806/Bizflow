@@ -43,7 +43,7 @@ export function authentication(
   const cookie = {
     httpOnly: true,
     sameSite: "strict" as const,
-    secure: origin.startsWith("https:"),
+    secure: origin.startsWith("https:") || process.env.NODE_ENV === "production",
     path: "/api/v1",
   };
   const refreshCookie = { ...cookie, path: "/api/v1/auth" };
